@@ -96,12 +96,15 @@ export async function pageText(doc: PDFDocumentProxy, index: number): Promise<{ 
  * Works well on ordinary documents; columns and positioned layouts come out in reading order
  * of the text, not their look.
  */
-export async function pdfToMarkdown(doc: PDFDocumentProxy): Promise<string> {
+export async function pdfToMarkdown(doc: PDFDocumentProxy, marks: Mark[] = []): Promise<string> {
+  // Text changed in Lumen replaces the original words.
+  const edits = new Map(marks.flatMap((m) => (m.kind === "edit" ? [[`${m.page}:${m.x.toFixed(4)}:${m.y.toFixed(4)}`, m.text] as const] : [])));
   const out: string[] = [];
   const sizes: number[] = [];
   const pages: TextItem[][] = [];
   for (let i = 0; i < doc.numPages; i++) {
     const { items } = await pageText(doc, i);
+    for (const it of items) it.text = edits.get(`${i}:${it.x.toFixed(4)}:${it.y.toFixed(4)}`) ?? it.text;
     pages.push(items);
     for (const it of items) for (let k = 0; k < it.text.length; k++) sizes.push(Math.round(it.size));
   }

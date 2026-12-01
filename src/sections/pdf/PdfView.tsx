@@ -23,6 +23,8 @@ import { fileName } from "../../lib/render";
 type Tool = "select" | "highlight" | "note" | "text" | "draw";
 type PdfRef = { id: string; name: string; type: string; size: number; mode?: PdfMode };
 
+const INKS = ["#1d1d1f", "#2752c9", "#c7342b"];
+
 const TOOLS: { id: Tool; icon: IconName; label: string }[] = [
   { id: "select", icon: "move", label: "Select" },
   { id: "highlight", icon: "highlighter", label: "Highlight" },
@@ -139,7 +141,12 @@ export function PdfView({ page, readOnly, onOpen }: { page: Block; readOnly: boo
               <button
                 key={t.id}
                 title={t.label}
-                onClick={() => setTool(t.id)}
+                onClick={() => {
+                  setTool(t.id);
+                  // Each tool has its own colors: highlighter pens, or ink for writing and drawing.
+                  const palette = t.id === "highlight" ? HIGHLIGHTS : INKS;
+                  if (!palette.includes(color)) setColor(palette[0]!);
+                }}
                 className={`grid h-8 w-8 place-items-center rounded-lg transition-colors ${tool === t.id ? "bg-accent-soft text-accent" : "text-muted hover:bg-hover hover:text-fg"}`}
               >
                 <Icon name={t.icon} size={16} />
@@ -147,7 +154,7 @@ export function PdfView({ page, readOnly, onOpen }: { page: Block; readOnly: boo
             ))}
             {(tool === "highlight" || tool === "draw" || tool === "text") && (
               <span className="flex gap-1 px-1">
-                {(tool === "highlight" ? HIGHLIGHTS : ["#1d1d1f", "#2752c9", "#c7342b"]).map((c) => (
+                {(tool === "highlight" ? HIGHLIGHTS : INKS).map((c) => (
                   <button key={c} onClick={() => setColor(c)} className="h-5 w-5 rounded-full transition-transform hover:scale-110" style={{ background: c, boxShadow: color === c ? "0 0 0 2px var(--surface), 0 0 0 4px var(--accent)" : undefined }} aria-label="Color" />
                 ))}
               </span>
@@ -178,7 +185,7 @@ export function PdfView({ page, readOnly, onOpen }: { page: Block; readOnly: boo
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 pb-24" onPointerDown={() => setSelected(undefined)}>
           {mode === "convert" ? (
-            <Convert doc={doc} page={page} onOpen={onOpen} />
+            <Convert doc={doc} page={page} marks={marks} onOpen={onOpen} />
           ) : (
             order.map((index, pos) => (
               <PdfPage
@@ -594,11 +601,11 @@ function FormPanel({ bytes, pageId, values, readOnly }: { bytes: Uint8Array; pag
 
 // ---- convert ---------------------------------------------------------------------------------
 
-function Convert({ doc, page, onOpen }: { doc: PDFDocumentProxy; page: Block; onOpen: (id: string) => void }) {
+function Convert({ doc, page, marks, onOpen }: { doc: PDFDocumentProxy; page: Block; marks: Mark[]; onOpen: (id: string) => void }) {
   const [md, setMd] = useState<string>();
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  useEffect(() => void pdfToMarkdown(doc).then(setMd), [doc]);
+  useEffect(() => void pdfToMarkdown(doc, marks).then(setMd), [doc, marks]);
   const title = page.properties.title?.map((t) => t.text).join("") || "Converted PDF";
   const preview = useMemo(() => (md ?? "").split("\n").slice(0, 400), [md]);
 
