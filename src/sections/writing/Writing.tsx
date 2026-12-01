@@ -16,6 +16,7 @@ import type { View } from "../../shell/nav";
 import { useNav } from "../../shell/nav";
 import type { ShellCtx } from "../../shell/Shell";
 import { BinderTree } from "./Binder";
+import { pickFile } from "../../lib/files";
 import { GoalRing } from "./GoalRing";
 import { ProjectView } from "./Project";
 
@@ -65,6 +66,18 @@ export function WritingPanel({ view, ctx }: { view: WritingViewState; ctx: Shell
       <div className="px-2.5 pb-1">
         <SpaceSwitcher space={ctx.space} role={ctx.role} onSwitch={ctx.switchSpace} />
         {ctx.role !== "viewer" && <Row icon="plus" label="New project" onClick={() => setCreating(true)} />}
+        {ctx.role !== "viewer" && (
+          <Row
+            icon="clapperboard"
+            label="Import a Fountain script…"
+            onClick={async () => {
+              const file = await pickFile(".fountain,.spmd,.txt");
+              if (!file) return;
+              const id = await lumen.writing.importFountain(ctx.space.id, new TextDecoder().decode(file.bytes), file.name.replace(/\.[^.]+$/, ""));
+              nav.go({ section: "writing", projectId: id });
+            }}
+          />
+        )}
       </div>
       <nav className="flex-1 overflow-y-auto px-2.5 pb-3">
         <PanelHeading actions={ctx.role !== "viewer" && <SmallButton label="New project" icon="plus" onClick={() => setCreating(true)} />}>Projects</PanelHeading>
