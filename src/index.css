@@ -278,3 +278,108 @@
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
 }
+
+/* ---- Writing (2.0) ------------------------------------------------------------------- */
+
+/* Screenplay lines: Courier, laid out like a script page. Each element is one block. */
+.lumen-script {
+  position: relative;
+  font-family: "Courier Prime", "Courier New", Courier, monospace;
+  font-size: 15px;
+  line-height: 1.5;
+  width: 100%;
+}
+.lumen-script[data-element="scene"] {
+  margin-top: 1.1em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.lumen-script[data-element="action"] {
+  margin-top: 0.6em;
+}
+.lumen-script[data-element="character"] {
+  margin-top: 0.8em;
+  padding-left: 37%;
+  text-transform: uppercase;
+}
+.lumen-script[data-element="parenthetical"] {
+  padding-left: 29%;
+  padding-right: 25%;
+}
+.lumen-script[data-element="parenthetical"] .lumen-script-content::before {
+  content: "(";
+  color: var(--faint);
+}
+.lumen-script[data-element="parenthetical"] .lumen-script-content::after {
+  content: ")";
+  color: var(--faint);
+}
+.lumen-script[data-element="dialogue"] {
+  padding-left: 18%;
+  padding-right: 18%;
+}
+.lumen-script[data-element="transition"] {
+  margin-top: 0.8em;
+  text-align: right;
+  text-transform: uppercase;
+}
+/* The element's name, faint in the left margin, so you always know where you are. */
+.lumen-script::before {
+  position: absolute;
+  left: -92px;
+  width: 80px;
+  text-align: right;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity 150ms;
+  pointer-events: none;
+}
+.bn-block-outer:has(.ProseMirror-selectednode, :focus-within) .lumen-script::before,
+.bn-block-content:has(.lumen-script):focus-within .lumen-script::before {
+  opacity: 1;
+}
+.lumen-script[data-element="scene"]::before { content: "Scene"; }
+.lumen-script[data-element="action"]::before { content: "Action"; }
+.lumen-script[data-element="character"]::before { content: "Character"; }
+.lumen-script[data-element="parenthetical"]::before { content: "Paren"; }
+.lumen-script[data-element="dialogue"]::before { content: "Dialogue"; }
+.lumen-script[data-element="transition"]::before { content: "Transition"; }
+
+/* A comment: a soft highlight; hover shows the note. */
+.lumen-comment {
+  background: color-mix(in srgb, #f5c542 28%, transparent);
+  border-radius: 3px;
+  box-decoration-break: clone;
+  cursor: help;
+}
+/* A footnote: a small accent number after the words it's attached to. */
+.lumen-footnote {
+  text-decoration: underline dotted color-mix(in srgb, var(--accent) 60%, transparent);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.lumen-footnote::after {
+  content: "\2022";
+  color: var(--accent);
+  font-size: 0.7em;
+  vertical-align: super;
+  margin-left: 1px;
+}
+
+/* Writing documents read like a book page; focus mode a touch larger. */
+.writing-doc .bn-editor {
+  font-family: var(--font-serif);
+  font-size: 17.5px;
+  line-height: 1.75;
+}
+.writing-doc .bn-editor .lumen-script {
+  font-size: 15px;
+}
+.composition .bn-editor {
+  font-size: 19px;
+  line-height: 1.85;
+}

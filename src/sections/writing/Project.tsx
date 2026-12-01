@@ -183,6 +183,15 @@ function useDoc(id: string) {
 
 const placeholderFor = (kind: string) => (kind === "screenplay" ? "INT. SOMEWHERE - NIGHT" : "Start writing…");
 
+/** An empty document in a screenplay starts as a scene heading. */
+function scriptStart(editor: LumenEditor, kind: string, editable: boolean) {
+  if (kind !== "screenplay" || !editable) return;
+  const doc = editor.document;
+  const first = doc[0];
+  if (doc.length === 1 && first && first.type === "paragraph" && Array.isArray(first.content) && !first.content.length)
+    editor.updateBlock(first, { type: "script", props: { element: "scene" } } as never);
+}
+
 function DocumentPane({ id, editable, onSaved, kind }: { id: string; editable: boolean; onSaved: () => void; kind: string }) {
   const { page, session } = useDoc(id);
   const [editor, setEditor] = useState<LumenEditor>();
@@ -196,7 +205,15 @@ function DocumentPane({ id, editable, onSaved, kind }: { id: string; editable: b
           {words.toLocaleString()} {words === 1 ? "word" : "words"}
         </div>
         <div className="writing-doc">
-          <Editor page={page} session={session} editable={editable} onReady={setEditor} onWords={setWords} onSaved={onSaved} placeholder={placeholderFor(kind)} />
+          <Editor
+            page={page}
+            session={session}
+            editable={editable}
+            onReady={(e) => (setEditor(e), scriptStart(e, kind, editable))}
+            onWords={setWords}
+            onSaved={onSaved}
+            placeholder={placeholderFor(kind)}
+          />
         </div>
       </div>
     </div>

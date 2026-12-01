@@ -88,5 +88,7 @@ export function NavProvider({ initial, children }: { initial: View; children: Re
     }),
     [state, split, focus, go, back, forward, last],
   );
+  // Dev builds: tests drive navigation from the DevTools protocol.
+  if (import.meta.env.DEV) (window as unknown as { __nav?: Nav }).__nav = value;
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
 }

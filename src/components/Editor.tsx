@@ -10,6 +10,8 @@ import {
   attachSpellcheck,
   filterSlashItems,
   lumenSchema,
+  SCRIPT_ELEMENTS,
+  SCRIPT_NEXT,
   slashItems,
   snapshot,
   type Misspelling,
@@ -22,6 +24,7 @@ import type { PageSession } from "../data/workspace";
 import { useAmbient } from "../ambient/AmbientProvider";
 import { SlashMenu } from "./SlashMenu";
 import { SpellMenu } from "./SpellMenu";
+import { useAnnotations } from "./Annotations";
 import { misspelled, onDictionaryChange } from "../lib/spell";
 
 const SAVE_DELAY = 400;
@@ -159,9 +162,38 @@ export function Editor({ page, session, editable, onReady, onWords, onSaved, pla
     };
   }, [editor, settings.spellcheck, editable]);
 
+  const notes = useAnnotations(editor, editable);
+
+  // Screenplays: Tab moves a line through the elements (Shift+Tab back), and Enter starts the
+  // element that usually comes next (a character's line is followed by dialogue, and so on).
+  const onKeyDownCapture = (e: React.KeyboardEvent) => {
+    if (!editable || (e.key !== "Tab" && e.key !== "Enter") || e.ctrlKey || e.altKey || e.metaKey) return;
+    const block = editor.getTextCursorPosition().block;
+    if ((block.type as string) !== "script") return;
+    const element = String((block.props as { element?: string }).element ?? "action") as (typeof SCRIPT_ELEMENTS)[number];
+    if (e.key === "Tab") {
+      e.preventDefault();
+      e.stopPropagation();
+      const i = SCRIPT_ELEMENTS.indexOf(element);
+      const next = SCRIPT_ELEMENTS[(i + (e.shiftKey ? SCRIPT_ELEMENTS.length - 1 : 1)) % SCRIPT_ELEMENTS.length]!;
+      editor.updateBlock(block, { props: { element: next } } as never);
+      return;
+    }
+    if (e.shiftKey) return;
+    const before = block.id;
+    window.setTimeout(() => {
+      const now = editor.getTextCursorPosition().block;
+      // BlockNote starts a plain paragraph after a custom block; make it the next script element.
+      if (now.id !== before && ((now.type as string) === "script" || now.type === "paragraph"))
+        editor.updateBlock(now, { type: "script", props: { element: SCRIPT_NEXT[element] } } as never);
+    }, 0);
+  };
+
   return (
     <div
       className="contents"
+      onKeyDownCapture={onKeyDownCapture}
+      onClick={notes.onClick}
       onContextMenu={(e) => {
         const m = spell.current?.at(e.clientX, e.clientY);
         if (!m) return;
@@ -193,6 +225,7 @@ export function Editor({ page, session, editable, onReady, onWords, onSaved, pla
         onItemClick={(item) => item.onItemClick()}
       />
     </BlockNoteView>
+      {notes.card}
       {misspelling && (
         <SpellMenu
           misspelling={misspelling}
