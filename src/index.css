@@ -560,3 +560,11 @@
     background: #fff !important;
   }
 }
+
+/* A citation: the words stand for a source; compile writes them in the chosen style. */
+.lumen-cite {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: 4px;
+  padding: 0 2px;
+}

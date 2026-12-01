@@ -22,6 +22,7 @@ import { DropMarker, dropAt, useDragRow } from "../../shell/dnd";
 import type { View, WritingMode } from "../../shell/nav";
 import type { ShellCtx } from "../../shell/Shell";
 import { GoalRing } from "./GoalRing";
+import { SourcesSection } from "./Sources";
 
 type WritingViewState = Extract<View, { section: "writing" }>;
 
@@ -855,6 +856,7 @@ function Overview({ binder, progress, onOpen, onCompile }: { binder: Binder; pro
         </section>
 
         <Goals binder={binder} progress={progress} />
+        <SourcesSection binder={binder} />
         {editable && <LabelsAndStatuses binder={binder} />}
       </div>
     </div>

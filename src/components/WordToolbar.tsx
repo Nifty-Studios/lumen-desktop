@@ -81,6 +81,9 @@ function NoteButtons() {
       <button type="button" title="Footnote (Ctrl Alt F)" onMouseDown={(e) => e.preventDefault()} onClick={() => press("KeyF")} className="grid h-[30px] w-[30px] place-items-center rounded-md text-fg hover:bg-hover">
         <Icon name="quote" size={15} />
       </button>
+      <button type="button" title="Cite a source (Ctrl Alt C)" onMouseDown={(e) => e.preventDefault()} onClick={() => window.dispatchEvent(new Event("lumen:cite"))} className="grid h-[30px] w-[30px] place-items-center rounded-md text-fg hover:bg-hover">
+        <Icon name="book-open" size={15} />
+      </button>
       <button type="button" title="Comment (Ctrl Alt M)" onMouseDown={(e) => e.preventDefault()} onClick={() => press("KeyM")} className="grid h-[30px] w-[30px] place-items-center rounded-md text-fg hover:bg-hover">
         <Icon name="message-square" size={15} />
       </button>

@@ -26,6 +26,7 @@ import { SlashMenu } from "./SlashMenu";
 import { SpellMenu } from "./SpellMenu";
 import { useAnnotations } from "./Annotations";
 import { WordToolbar } from "./WordToolbar";
+import { useCitations } from "./Citations";
 import { misspelled, onDictionaryChange } from "../lib/spell";
 
 const SAVE_DELAY = 400;
@@ -164,6 +165,7 @@ export function Editor({ page, session, editable, onReady, onWords, onSaved, pla
   }, [editor, settings.spellcheck, editable]);
 
   const notes = useAnnotations(editor, editable);
+  const cites = useCitations(editor, page.id, editable);
 
   // Screenplays: Tab moves a line through the elements (Shift+Tab back), and Enter starts the
   // element that usually comes next (a character's line is followed by dialogue, and so on).
@@ -229,6 +231,7 @@ export function Editor({ page, session, editable, onReady, onWords, onSaved, pla
       <WordToolbar />
     </BlockNoteView>
       {notes.card}
+      {cites.picker}
       {misspelling && (
         <SpellMenu
           misspelling={misspelling}

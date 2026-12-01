@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { buildManuscript, FORMAT_INFO, htmlItems, manuscriptCss, PRESETS, presetFor, type CompileOptions, type Format, type Manuscript, type PresetId } from "@lumen/shared/compile";
+import { buildManuscript, CITE_STYLES, FORMAT_INFO, htmlItems, manuscriptCss, PRESETS, presetFor, type CompileOptions, type Format, type Manuscript, type PresetId } from "@lumen/shared/compile";
 import type { Binder } from "@lumen/shared/client";
 import type { CompileSource } from "@lumen/shared/compile";
 import { lumen } from "../../db/client";
@@ -107,6 +107,16 @@ export function CompileDialog({ binder, onClose }: { binder: Binder; onClose: ()
                 <input value={opts.separator} onChange={(e) => set({ separator: e.target.value })} className="w-24 rounded-lg bg-hover px-2 py-1 text-center text-[13px] focus:bg-active" />
               </label>
             )}
+            {source?.sources?.length ? (
+              <label className="flex items-center justify-between gap-3">
+                <span className="text-[13px]">Citations</span>
+                <Segmented
+                  value={opts.citations ?? "apa"}
+                  onChange={(v) => set({ citations: v })}
+                  options={CITE_STYLES.map((c) => ({ value: c.id, label: c.name.split(" ")[0]! }))}
+                />
+              </label>
+            ) : null}
             <label className="flex items-center justify-between gap-3">
               <span className="text-[13px]">Chapter numbers</span>
               <Segmented
