@@ -2,6 +2,7 @@
 // (or click a day) to plan something; drag an event to move it. Holidays and your birthday
 // are already there. Events live in a workspace, so they sync and share like pages.
 
+import { useNav } from "../shell/nav";
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
   ALL_DAY_REMINDER_OPTIONS,
@@ -95,6 +96,10 @@ export function CalendarView({ space, role, onShowSidebar, onOpenSettings }: Pro
   const [month, setMonth] = useState(() => todayYmd().slice(0, 8) + "01");
   const [selected, setSelected] = useState(todayYmd);
   const [editing, setEditing] = useState<{ id?: string; date: string; sticker?: string } | null>(null);
+  const nav = useNav();
+  // Tasks show on the calendar too; theirs open in Tasks.
+  const openOccurrence = (o: Occurrence) =>
+    o.event.id.startsWith("task:") ? nav.go({ section: "tasks", list: o.date === todayYmd() ? "today" : "upcoming" }) : setEditing({ id: o.event.id, date: o.date });
   const [dropDay, setDropDay] = useState<string | null>(null);
   const [picker, setPicker] = useState<HTMLElement | null>(null);
   const [stickerPop, setStickerPop] = useState<HTMLElement | null>(null);
@@ -167,6 +172,10 @@ export function CalendarView({ space, role, onShowSidebar, onOpenSettings }: Pro
         const id = await lumen.calendar.createEvent(home, { date, sticker, title: stickerOf(sticker).label });
         setSelected(date);
         setEditing({ id, date });
+      } else if (eventId.startsWith("task:")) {
+        // A task dragged to another day: that's its new due day.
+        await lumen.tasks.updateTask(eventId.slice(5), { due: date });
+        setSelected(date);
       } else if (eventId) {
         await lumen.calendar.updateEvent(eventId, { date });
         setSelected(date);
@@ -275,7 +284,7 @@ export function CalendarView({ space, role, onShowSidebar, onOpenSettings }: Pro
                   </span>
                   <div className="flex min-h-0 flex-col gap-0.5">
                     {items.slice(0, 3).map((o) => (
-                      <EventChip key={o.event.id + o.date} occ={o} formatTime={formatTime} onOpen={() => setEditing({ id: o.event.id, date: o.date })} />
+                      <EventChip key={o.event.id + o.date} occ={o} formatTime={formatTime} onOpen={() => openOccurrence(o)} />
                     ))}
                     {items.length > 3 && <span className="px-1 text-[11px] text-faint">+{items.length - 3} more</span>}
                   </div>
@@ -292,7 +301,7 @@ export function CalendarView({ space, role, onShowSidebar, onOpenSettings }: Pro
               {selected === today ? "Today" : parseYmd(selected).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
             </div>
             {dayList.length ? (
-              dayList.map((o) => <AgendaRow key={o.event.id + o.date} occ={o} formatTime={formatTime} onOpen={() => setEditing({ id: o.event.id, date: o.date })} />)
+              dayList.map((o) => <AgendaRow key={o.event.id + o.date} occ={o} formatTime={formatTime} onOpen={() => openOccurrence(o)} />)
             ) : (
               <div className="rounded-xl px-2 py-2 text-[13px] text-muted">
                 Nothing planned.{" "}
@@ -308,7 +317,7 @@ export function CalendarView({ space, role, onShowSidebar, onOpenSettings }: Pro
             <section>
               <div className="px-1 pb-1.5 text-[11px] font-medium tracking-[0.14em] text-faint uppercase">Coming up</div>
               {upcoming.map((o) => (
-                <AgendaRow key={o.event.id + o.date} occ={o} formatTime={formatTime} showDate onOpen={() => setEditing({ id: o.event.id, date: o.date })} />
+                <AgendaRow key={o.event.id + o.date} occ={o} formatTime={formatTime} showDate onOpen={() => openOccurrence(o)} />
               ))}
             </section>
           )}
