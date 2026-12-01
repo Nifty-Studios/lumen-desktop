@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { buildManuscript, FORMAT_INFO, htmlItems, manuscriptCss, PRESETS, presetFor, type CompileOptions, type Format, type Manuscript, type PdfMakeLike, type PresetId } from "@lumen/shared/compile";
+import { buildManuscript, FORMAT_INFO, htmlItems, manuscriptCss, PRESETS, presetFor, type CompileOptions, type Format, type Manuscript, type PresetId } from "@lumen/shared/compile";
 import type { Binder } from "@lumen/shared/client";
 import type { CompileSource } from "@lumen/shared/compile";
 import { lumen } from "../../db/client";
@@ -13,44 +13,7 @@ import { Icon } from "../../components/Icon";
 import { Segmented, TextInput, Toggle, useToast } from "../../components/ui";
 import { saveBytes } from "../../lib/files";
 
-let pdfMakeReady: Promise<PdfMakeLike> | undefined;
-/** pdfmake (and its Times and Courier metrics) load only when a PDF is made. */
-function loadPdfMake(): Promise<PdfMakeLike> {
-  pdfMakeReady ??= (async () => {
-    const mod = (await import("pdfmake/build/pdfmake")) as unknown as { default: PdfMakeLike & { addFontContainer(c: unknown): void; setFonts(f: unknown): void } };
-    const pdfMake = mod.default;
-    const [times, courier] = await Promise.all([import("pdfmake/build/standard-fonts/Times"), import("pdfmake/build/standard-fonts/Courier")]);
-    pdfMake.addFontContainer((times as { default: unknown }).default);
-    pdfMake.addFontContainer((courier as { default: unknown }).default);
-    return pdfMake;
-  })();
-  return pdfMakeReady;
-}
-
-export async function render(m: Manuscript, format: Format): Promise<Uint8Array> {
-  const c = await import("@lumen/shared/compile");
-  const text = (s: string) => new TextEncoder().encode(s);
-  switch (format) {
-    case "md":
-      return text(c.toMarkdown(m));
-    case "txt":
-      return text(c.toText(m));
-    case "html":
-      return text(c.toHtml(m));
-    case "fountain":
-      return text(c.toFountain(m));
-    case "fdx":
-      return text(c.toFdx(m));
-    case "epub":
-      return c.toEpub(m);
-    case "docx":
-      return c.toDocx(m);
-    case "pdf":
-      return c.toPdf(m, await loadPdfMake());
-  }
-}
-
-const fileName = (title: string) => title.replace(/[\\/:*?"<>|]+/g, "").trim() || "Manuscript";
+import { fileName, render } from "../../lib/render";
 
 export function CompileDialog({ binder, onClose }: { binder: Binder; onClose: () => void }) {
   const { user } = useAccount();

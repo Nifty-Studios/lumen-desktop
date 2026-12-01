@@ -11,7 +11,11 @@ import { Editor, type LumenEditor } from "./Editor";
 import { Icon } from "./Icon";
 import { IconPicker } from "./IconPicker";
 import { ShareDialog } from "./Share";
-import { MenuItem, Popover } from "./ui";
+import { MenuItem, Popover, useToast } from "./ui";
+import { PAGE_SIZES, readLayout, type PageLayout } from "@lumen/shared/compile";
+import { exportPage, type PageFormat } from "../lib/pageExport";
+import { FindReplace } from "./FindReplace";
+import { PageSetup } from "./PageSetup";
 
 interface Props {
   pageId: string;
@@ -44,16 +48,44 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
   const [words, setWords] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [finding, setFinding] = useState<{ replace: boolean } | null>(null);
+  const [setup, setSetup] = useState(false);
 
   useEffect(() => {
     openPage(pageId).then(setSession, console.error);
   }, [pageId]);
 
+  // Ctrl+F finds, Ctrl+H replaces, Ctrl+P prints (this page only).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "f" && !e.shiftKey) setFinding({ replace: false });
+      else if (k === "h") setFinding({ replace: true });
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
   if (!page || !session) return null;
+  const layout = readLayout(page.format);
 
   return (
     <div ref={scroller} className="h-full overflow-y-auto" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}>
-      <TopBar page={page} path={path} scrolled={scrolled} readOnly={readOnly} onOpen={onOpen} onSignIn={onSignIn} onShowSidebar={onShowSidebar} />
+      <TopBar
+        page={page}
+        path={path}
+        scrolled={scrolled}
+        readOnly={readOnly}
+        onOpen={onOpen}
+        onSignIn={onSignIn}
+        onShowSidebar={onShowSidebar}
+        onSetup={() => setSetup(true)}
+        onFind={(replace) => setFinding({ replace })}
+      />
       {!page.alive && (
         <div className="mx-auto mt-2 flex max-w-[720px] items-center gap-3 rounded-2xl bg-hover px-4 py-3 text-[13.5px]">
           <Icon name="trash" size={16} className="text-muted" />
@@ -64,7 +96,10 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
         </div>
       )}
       <div
-        className="scene-pad mx-auto max-w-[760px] px-16 pt-10"
+        className={layout ? "paper print-area mx-auto my-6" : "scene-pad print-area mx-auto max-w-[760px] px-16 pt-10"}
+        style={layout ? paperStyle(layout) : undefined}
+        data-header={layout?.header || undefined}
+        data-footer={layout ? footerText(layout) : undefined}
         onMouseDown={(e) => {
           // Clicking the empty space around the text starts typing at the end.
           if (e.target === e.currentTarget && editor && !readOnly) {
@@ -73,10 +108,17 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
           }
         }}
       >
-        <Header page={page} words={words} childCount={children.length} readOnly={readOnly} onEnter={() => editor?.focus()} />
+        {layout && !layout.showTitle ? null : <Header page={page} words={words} childCount={children.length} readOnly={readOnly} onEnter={() => editor?.focus()} paper={!!layout} />}
         <Editor page={page} session={session} editable={!readOnly} onReady={setEditor} onWords={setWords} />
-        {children.length > 0 && <PagesInside pages={children} onOpen={onOpen} />}
+        {children.length > 0 && !layout && <PagesInside pages={children} onOpen={onOpen} />}
       </div>
+      {layout && children.length > 0 && (
+        <div className="mx-auto max-w-[760px] px-16">
+          <PagesInside pages={children} onOpen={onOpen} />
+        </div>
+      )}
+      {finding && editor && <FindReplace editor={editor} replace={finding.replace} editable={!readOnly} onClose={() => setFinding(null)} />}
+      {setup && <PageSetup page={page} onClose={() => setSetup(false)} />}
       <div
         className={readOnly ? "min-h-[42vh]" : "min-h-[42vh] cursor-text"}
         onMouseDown={(e) => {
@@ -88,6 +130,31 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
     </div>
   );
 }
+
+// ---- page view ---------------------------------------------------------------------------
+
+const PX = 96; // CSS pixels per inch
+
+/** The page as a sheet of paper: its width, margins, font and spacing; a gap marks each page. */
+function paperStyle(l: PageLayout): React.CSSProperties {
+  const size = PAGE_SIZES[l.size];
+  const pageH = Math.round(size.h * PX);
+  return {
+    width: Math.round(size.w * PX),
+    maxWidth: "calc(100% - 32px)",
+    minHeight: pageH,
+    padding: `${l.margins.top * PX}px ${l.margins.right * PX}px ${l.margins.bottom * PX}px ${l.margins.left * PX}px`,
+    "--page-h": `${pageH}px`,
+    "--paper-font": l.font === "Default" ? "var(--font-serif)" : `"${l.font}"`,
+    "--paper-size": `${l.fontSize * (4 / 3)}px`,
+    "--paper-line": String(l.lineHeight * 1.25),
+  } as React.CSSProperties;
+}
+
+const footerText = (l: PageLayout) => {
+  const f = l.footer ? (l.pageNumbers && !l.footer.includes("{page}") ? `${l.footer}   {page}` : l.footer) : l.pageNumbers ? "{page}" : "";
+  return f ? f.replaceAll("{page}", "1") : undefined;
+};
 
 // ---- top bar ----------------------------------------------------------------------------
 
@@ -105,9 +172,20 @@ interface TopBarProps {
   onOpen: (id: string) => void;
   onSignIn: () => void;
   onShowSidebar?: () => void;
+  onSetup: () => void;
+  onFind: (replace: boolean) => void;
 }
 
-function TopBar({ page, path, scrolled, readOnly, onOpen, onSignIn, onShowSidebar }: TopBarProps) {
+function TopBar({ page, path, scrolled, readOnly, onOpen, onSignIn, onShowSidebar, onSetup, onFind }: TopBarProps) {
+  const toast = useToast();
+  const save = async (format: PageFormat) => {
+    try {
+      const path = await exportPage(page.id, format);
+      if (path) toast(`Saved ${path.split(/[\\/]/).pop()}`, { icon: "file-output" });
+    } catch (e) {
+      toast(`Couldn't export: ${e instanceof Error ? e.message : String(e)}`, { tone: "error" });
+    }
+  };
   const status = useSyncStatus();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -193,7 +271,13 @@ function TopBar({ page, path, scrolled, readOnly, onOpen, onSignIn, onShowSideba
         />
       )}
       {menu && (
-        <Popover anchor={menu} onClose={() => setMenu(null)} align="end" width={220}>
+        <Popover anchor={menu} onClose={() => setMenu(null)} align="end" width={240}>
+          <MenuItem icon="search" label="Find and replace" hint="Ctrl F" onClick={() => (setMenu(null), onFind(!readOnly))} />
+          {!readOnly && <MenuItem icon="file-text" label={readLayout(page.format) ? "Page setup…" : "Show as pages…"} onClick={() => (setMenu(null), onSetup())} />}
+          <MenuItem icon="file-down" label="Export as Word" onClick={() => (setMenu(null), void save("docx"))} />
+          <MenuItem icon="file-down" label="Export as PDF" onClick={() => (setMenu(null), void save("pdf"))} />
+          <MenuItem icon="file-down" label="Export as Markdown" onClick={() => (setMenu(null), void save("md"))} />
+          <MenuItem icon="printer" label="Print" hint="Ctrl P" onClick={() => (setMenu(null), window.setTimeout(() => window.print(), 50))} />
           {readOnly ? (
             <div className="px-2.5 py-2 text-[13px] text-muted">You can view this page, not change it.</div>
           ) : (
@@ -244,15 +328,15 @@ const ago = (ms: number) => {
   return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.round(s / size), unit);
 };
 
-function Header({ page, words, childCount, readOnly, onEnter }: { page: Block; words: number; childCount: number; readOnly: boolean; onEnter: () => void }) {
+function Header({ page, words, childCount, readOnly, onEnter, paper }: { page: Block; words: number; childCount: number; readOnly: boolean; onEnter: () => void; paper?: boolean }) {
   const { theme } = useAmbient();
   const [picker, setPicker] = useState<HTMLElement | null>(null);
   const icon = page.format.icon ? resolveIcon(page.format.icon) : null;
   const tint = icon ? iconColor(icon.color, theme.dark) : undefined;
 
   return (
-    <div className="group/header mb-3">
-      {icon ? (
+    <div className={`group/header mb-3 ${paper ? "paper-header" : ""}`}>
+      {paper ? null : icon ? (
         <button
           disabled={readOnly}
           onClick={(e) => setPicker(e.currentTarget)}
@@ -282,7 +366,7 @@ function Header({ page, words, childCount, readOnly, onEnter }: { page: Block; w
         />
       )}
       <Title page={page} readOnly={readOnly} onEnter={onEnter} />
-      <div className="mt-2 mb-6 flex items-center gap-2 text-[12.5px] text-faint">
+      <div className="no-print mt-2 mb-6 flex items-center gap-2 text-[12.5px] text-faint">
         <span>Edited {ago(page.last_edited_time)}</span>
         <span>·</span>
         <span>

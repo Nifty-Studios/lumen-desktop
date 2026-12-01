@@ -25,6 +25,7 @@ import { useAmbient } from "../ambient/AmbientProvider";
 import { SlashMenu } from "./SlashMenu";
 import { SpellMenu } from "./SpellMenu";
 import { useAnnotations } from "./Annotations";
+import { WordToolbar } from "./WordToolbar";
 import { misspelled, onDictionaryChange } from "../lib/spell";
 
 const SAVE_DELAY = 400;
@@ -207,6 +208,7 @@ export function Editor({ page, session, editable, onReady, onWords, onSaved, pla
       theme={theme.dark ? "dark" : "light"}
       slashMenu={false}
       emojiPicker={false}
+      formattingToolbar={false}
       onChange={() => {
         if (applyingRemote.current) return;
         spell.current?.changed();
@@ -224,6 +226,7 @@ export function Editor({ page, session, editable, onReady, onWords, onSaved, pla
         suggestionMenuComponent={SlashMenu}
         onItemClick={(item) => item.onItemClick()}
       />
+      <WordToolbar />
     </BlockNoteView>
       {notes.card}
       {misspelling && (

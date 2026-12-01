@@ -383,3 +383,180 @@
   font-size: 19px;
   line-height: 1.85;
 }
+
+/* ---- Word-style documents (2.0) ------------------------------------------------------- */
+
+/* Page view: the page as paper. A soft gap every page height shows where pages end. */
+.paper {
+  position: relative;
+  border-radius: 6px;
+  color: #1d1d1f;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      #fdfcf9 0,
+      #fdfcf9 calc(var(--page-h) - 1px),
+      color-mix(in srgb, var(--bg-sky, #8aa) 25%, transparent) calc(var(--page-h) - 1px),
+      color-mix(in srgb, var(--bg-sky, #8aa) 25%, transparent) calc(var(--page-h) + 22px)
+    );
+  box-shadow:
+    0 24px 60px -24px var(--shadow),
+    0 2px 8px -2px var(--shadow);
+  --text: #1d1d1f;
+  --muted: #5b5b60;
+  --faint: #9a9aa0;
+  --hover: rgba(0, 0, 0, 0.05);
+  --active: rgba(0, 0, 0, 0.08);
+}
+.paper .bn-container[data-color-scheme] {
+  --bn-colors-editor-text: #1d1d1f;
+}
+.paper .bn-editor {
+  font-family: var(--paper-font);
+  font-size: var(--paper-size);
+  line-height: var(--paper-line);
+  padding-inline: 0;
+}
+.paper .paper-header textarea {
+  font-size: calc(var(--paper-size) * 1.9);
+}
+/* Header and footer text, faint, inside the top and bottom margins of the first page. */
+.paper[data-header]::before,
+.paper[data-footer]::after {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 11px var(--font-sans);
+  color: #8a8a90;
+  pointer-events: none;
+}
+.paper[data-header]::before {
+  content: attr(data-header);
+  top: 28px;
+}
+.paper[data-footer]::after {
+  content: attr(data-footer);
+  top: calc(var(--page-h) - 40px);
+}
+
+/* Tables: soft fills, no lines; header row a touch darker. */
+.bn-editor table {
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+.bn-editor table td,
+.bn-editor table th {
+  border: 0 !important;
+  background: var(--hover);
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.bn-editor table tr:first-child td,
+.bn-editor table th {
+  background: var(--active);
+  font-weight: 600;
+}
+
+/* Page break: a small labelled gap, never a rule. */
+.bn-block-content[data-content-type="pageBreak"] {
+  height: 26px;
+  display: grid;
+  place-items: center;
+}
+.bn-block-content[data-content-type="pageBreak"]::after {
+  content: "Page break";
+  font: 10.5px var(--font-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+  background: var(--hover);
+  padding: 2px 10px;
+  border-radius: 99px;
+}
+.bn-block-content[data-content-type="pageBreak"] > * {
+  display: none;
+}
+
+/* Table of contents. */
+.lumen-toc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--hover);
+}
+.lumen-toc-title {
+  font: 600 11px var(--font-sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-bottom: 6px;
+}
+.lumen-toc-empty {
+  font-size: 13px;
+  color: var(--faint);
+}
+.lumen-toc-item {
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.95em;
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.lumen-toc-item:hover {
+  background: var(--active);
+}
+.lumen-toc-item.level-2 {
+  padding-left: 22px;
+}
+.lumen-toc-item.level-3 {
+  padding-left: 38px;
+  color: var(--muted);
+}
+
+/* Find: every match softly, the current one in the accent. */
+::highlight(lumen-find) {
+  background-color: color-mix(in srgb, #f5c542 40%, transparent);
+}
+::highlight(lumen-find-current) {
+  background-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Printing: only the page, on white, without the window around it. */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible !important;
+  }
+  .print-area {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+  .print-area::before,
+  .print-area::after,
+  .no-print,
+  .bn-side-menu,
+  .bn-block-content[data-content-type="pageBreak"]::after {
+    display: none !important;
+  }
+  .bn-block-content[data-content-type="pageBreak"] {
+    break-after: page;
+    height: 0;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+}
