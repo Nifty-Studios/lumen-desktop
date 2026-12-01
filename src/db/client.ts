@@ -6,7 +6,7 @@
 // this launch's own startup reads are recorded as the plan for next time.
 
 import { invoke } from "@tauri-apps/api/core";
-import { createLumen, type SqlDriver } from "@lumen/shared/client";
+import { createLumen, type FileCache, type SqlDriver } from "@lumen/shared/client";
 
 interface Planned {
   key: string;
@@ -80,4 +80,13 @@ export function finishBoot() {
 const url = import.meta.env.VITE_LUMEN_SERVER as string | undefined;
 const legacyToken = import.meta.env.VITE_LUMEN_TOKEN as string | undefined;
 
-export const lumen = createLumen(driver, { server: url ? { url, deviceName: "Windows desktop", legacyToken } : undefined });
+/** File bytes in the app data folder (src-tauri/src/files.rs). */
+const files: FileCache = {
+  put: (id, data) => invoke("file_put", data, { headers: { "x-id": id } }),
+  get: async (id) => {
+    const bytes = new Uint8Array(await invoke<ArrayBuffer>("file_get", { id }));
+    return bytes.length ? bytes : undefined;
+  },
+};
+
+export const lumen = createLumen(driver, { server: url ? { url, deviceName: "Windows desktop", legacyToken } : undefined, files });

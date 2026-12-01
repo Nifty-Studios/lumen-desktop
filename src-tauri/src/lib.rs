@@ -1,6 +1,7 @@
 mod boot;
 mod db;
 mod device;
+mod files;
 mod reminders;
 mod spell;
 
@@ -23,6 +24,7 @@ pub fn run() {
             };
             std::fs::create_dir_all(&dir)?;
             app.manage(db::Db::open(&dir.join("lumen.db"))?);
+            app.manage(files::FilesDir(dir.join("files")));
             // While WebView2 starts: read what the first screen will ask for.
             app.manage(boot::Boot::start(app.handle(), &dir));
             Ok(())
@@ -38,6 +40,8 @@ pub fn run() {
             spell::spell_personal,
             device::device_location,
             device::save_file,
+            files::file_put,
+            files::file_get,
             reminders::schedule_reminders
         ])
         .run(tauri::generate_context!())
