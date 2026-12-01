@@ -256,3 +256,81 @@
 :root[data-scene="restaurant"] .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"] {
   accent-color: #25b9d6;
 }
+
+/* ---- 2.0 surfaces: the rail, home cards, index cards and paper, dressed per theme ---------- */
+
+/* Workstation: the rail is the same cabinet wood as the sidebar; cards are slips pinned up. */
+:root[data-scene="workstation"] nav.rail {
+  background-image:
+    repeating-linear-gradient(1deg, color-mix(in srgb, var(--text) 3.5%, transparent) 0 1px, transparent 1px 7px, color-mix(in srgb, var(--text) 2%, transparent) 7px 9px, transparent 9px 17px),
+    linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--accent) 13%, transparent));
+}
+:root[data-scene="workstation"] nav.rail .bg-accent-soft {
+  border-radius: 6px;
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+:root[data-scene="workstation"] .home-card {
+  border-radius: 8px;
+  box-shadow: 0 10px 22px -16px var(--shadow);
+}
+:root[data-scene="workstation"] .index-card {
+  border-radius: 3px;
+  background-image: repeating-linear-gradient(180deg, transparent 0 21px, color-mix(in srgb, #4a90d9 14%, transparent) 21px 22px);
+  background-position: 0 40px;
+}
+/* A strip of tape holds each card up. */
+:root[data-scene="workstation"] .index-card::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: calc(50% - 26px);
+  width: 52px;
+  height: 16px;
+  rotate: -3deg;
+  background: color-mix(in srgb, #f1e3b4 70%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/* Forest: moss on the rail, leaf-shaped cards. */
+:root[data-scene="forest"] nav.rail {
+  background-image:
+    radial-gradient(60px 120px at 50% 100%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 70%),
+    linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--accent) 12%, transparent));
+}
+:root[data-scene="forest"] nav.rail .bg-accent-soft {
+  border-radius: 16px 4px 16px 4px;
+}
+:root[data-scene="forest"] .home-card,
+:root[data-scene="forest"] .index-card {
+  border-radius: 26px 8px 26px 8px;
+}
+:root[data-scene="forest"] .index-card {
+  background-image: radial-gradient(140px 90px at 100% 0, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%);
+}
+
+/* Sci-fi restaurant: a steel rail with a neon edge; cards with cut corners that glow when chosen. */
+:root[data-scene="restaurant"] nav.rail {
+  background-image:
+    linear-gradient(90deg, color-mix(in srgb, #fff 6%, transparent), transparent 40%, color-mix(in srgb, var(--accent) 14%, transparent)),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--text) 2.5%, transparent) 0 1px, transparent 1px 4px);
+  box-shadow:
+    0 30px 80px -30px var(--shadow),
+    inset -10px 0 20px -16px var(--accent),
+    0 0 30px -18px #5ef2ff;
+}
+:root[data-scene="restaurant"] nav.rail .bg-accent-soft {
+  border-radius: 4px 13px 4px 13px;
+  box-shadow: 0 0 18px -6px var(--accent);
+}
+:root[data-scene="restaurant"] .home-card,
+:root[data-scene="restaurant"] .index-card {
+  border-radius: 4px 18px 4px 18px;
+}
+:root[data-scene="restaurant"] .index-card:hover {
+  box-shadow: 0 0 26px -10px var(--accent), 0 14px 30px -20px var(--shadow);
+}
+
+/* Paper (page view and the PDF pages) stays paper in every theme: white, with the theme's shadow. */
+:root[data-scene] .paper {
+  border-radius: 4px;
+}

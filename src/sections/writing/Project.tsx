@@ -404,7 +404,7 @@ function IndexCard({ node, folder, binder, index, selected, onSelect, onOpen, ed
         onSelect();
       }}
       onDoubleClick={onOpen}
-      className={`group relative flex min-h-[170px] flex-col rounded-[18px] p-4 transition-all duration-200 hover:-translate-y-0.5 ${selected ? "shadow-[0_0_0_2px_var(--accent),0_20px_40px_-20px_var(--shadow)]" : "shadow-[0_14px_30px_-20px_var(--shadow)]"}`}
+      className={`index-card group relative flex min-h-[170px] flex-col rounded-[18px] p-4 transition-all duration-200 hover:-translate-y-0.5 ${selected ? "shadow-[0_0_0_2px_var(--accent),0_20px_40px_-20px_var(--shadow)]" : "shadow-[0_14px_30px_-20px_var(--shadow)]"}`}
       style={{ background: "var(--surface)", transform: `rotate(${tilt * 0.25}deg)` }}
     >
       <DropMarker where={over} axis="x" />

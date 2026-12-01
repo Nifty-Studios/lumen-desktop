@@ -41,7 +41,7 @@ export function Rail({ onSearch, onSettings, onOpenPage, onSwitchSpace, onFriend
   const active = (nav.focus === 1 && nav.split ? nav.split : nav.view).section;
   const open = (s: Section) => nav.go(nav.last[s] ?? defaultView(s));
   return (
-    <nav className="glass flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-[22px] py-3 select-none" aria-label="Sections">
+    <nav className="glass rail flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-[22px] py-3 select-none" aria-label="Sections">
       {sections.map((s) => (
         <RailButton key={s} icon={SECTION_INFO[s].icon} label={`${SECTION_INFO[s].label}  (Ctrl ${SECTION_INFO[s].key})`} active={active === s} onClick={() => open(s)} />
       ))}

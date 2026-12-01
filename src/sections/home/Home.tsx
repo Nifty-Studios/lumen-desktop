@@ -75,7 +75,7 @@ export function Home({ ctx }: { ctx: ShellCtx }) {
 
 function Card({ icon, title, action, children, wide }: { icon: IconName; title: string; action?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
-    <section className={`rounded-[24px] p-5 ${wide ? "lg:col-span-2" : ""}`} style={{ background: "var(--hover)" }}>
+    <section className={`home-card rounded-[24px] p-5 ${wide ? "lg:col-span-2" : ""}`} style={{ background: "var(--hover)" }}>
       <div className="mb-3 flex items-center gap-2">
         <Icon name={icon} size={16} className="text-accent" />
         <h2 className="flex-1 text-[12px] font-medium tracking-[0.14em] text-muted uppercase">{title}</h2>
