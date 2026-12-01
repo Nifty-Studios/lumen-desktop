@@ -23,6 +23,7 @@ import {
   type PageNode,
 } from "../data/workspace";
 import { MoveMenu } from "./MoveMenu";
+import { OpenFilesButton } from "./OpenFiles";
 import { useAmbient } from "../ambient/AmbientProvider";
 import { ScenePerch } from "../ambient/Scene";
 import { DropMarker, dropAt, useDragRow, type DropWhere } from "../shell/dnd";
@@ -70,6 +71,7 @@ export function NotesPanel({ space, role, currentId, onOpen, onSwitchSpace }: No
       <div className="px-2.5 pb-1">
         <SpaceSwitcher space={space} role={role} onSwitch={onSwitchSpace} />
         {editable && <Row icon="plus" label="New page" hint={<Kbd>Ctrl N</Kbd>} onClick={() => createPage(space, null).then(onOpen)} />}
+        {editable && <OpenFilesButton space={space} onOpen={onOpen} />}
       </div>
       <nav className="flex-1 overflow-y-auto px-2.5 pb-3">
         <PanelHeading

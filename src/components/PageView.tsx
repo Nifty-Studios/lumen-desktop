@@ -16,6 +16,19 @@ import { PAGE_SIZES, readLayout, type PageLayout } from "@lumen/shared/compile";
 import { exportPage, type PageFormat } from "../lib/pageExport";
 import { FindReplace } from "./FindReplace";
 import { PageSetup } from "./PageSetup";
+import { PdfView } from "../sections/pdf/PdfView";
+import { saveBytes } from "../lib/files";
+
+/** The file a page was opened from (a .docx), as it was. */
+async function saveOriginal(page: Block, toast: ReturnType<typeof useToast>) {
+  const src = page.format.source as unknown as { id: string; name: string; type: string } | undefined;
+  if (!src) return;
+  const bytes = await lumen.files.get(src.id);
+  if (!bytes) return toast("The original isn't on this device yet. Try again online.", { tone: "error" });
+  const ext = src.name.split(".").pop() ?? "docx";
+  const path = await saveBytes(src.name, bytes, { name: ext.toUpperCase(), extensions: [ext] });
+  if (path) toast("Saved the original", { icon: "download" });
+}
 
 interface Props {
   pageId: string;
@@ -72,6 +85,15 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
 
   if (!page || !session) return null;
   const layout = readLayout(page.format);
+
+  // An opened PDF: the PDF itself, with its own tools.
+  if (page.format.pdf)
+    return (
+      <div ref={scroller} className="h-full overflow-y-auto" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}>
+        <TopBar page={page} path={path} scrolled={scrolled} readOnly={readOnly} onOpen={onOpen} onSignIn={onSignIn} onShowSidebar={onShowSidebar} onSetup={() => {}} onFind={() => {}} pdf />
+        <PdfView page={page} readOnly={readOnly} onOpen={onOpen} />
+      </div>
+    );
 
   return (
     <div ref={scroller} className="h-full overflow-y-auto" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}>
@@ -174,9 +196,11 @@ interface TopBarProps {
   onShowSidebar?: () => void;
   onSetup: () => void;
   onFind: (replace: boolean) => void;
+  /** An opened PDF: its own toolbar saves and exports it. */
+  pdf?: boolean;
 }
 
-function TopBar({ page, path, scrolled, readOnly, onOpen, onSignIn, onShowSidebar, onSetup, onFind }: TopBarProps) {
+function TopBar({ page, path, scrolled, readOnly, onOpen, onSignIn, onShowSidebar, onSetup, onFind, pdf }: TopBarProps) {
   const toast = useToast();
   const save = async (format: PageFormat) => {
     try {
@@ -272,12 +296,17 @@ function TopBar({ page, path, scrolled, readOnly, onOpen, onSignIn, onShowSideba
       )}
       {menu && (
         <Popover anchor={menu} onClose={() => setMenu(null)} align="end" width={240}>
-          <MenuItem icon="search" label="Find and replace" hint="Ctrl F" onClick={() => (setMenu(null), onFind(!readOnly))} />
-          {!readOnly && <MenuItem icon="file-text" label={readLayout(page.format) ? "Page setup…" : "Show as pages…"} onClick={() => (setMenu(null), onSetup())} />}
-          <MenuItem icon="file-down" label="Export as Word" onClick={() => (setMenu(null), void save("docx"))} />
-          <MenuItem icon="file-down" label="Export as PDF" onClick={() => (setMenu(null), void save("pdf"))} />
-          <MenuItem icon="file-down" label="Export as Markdown" onClick={() => (setMenu(null), void save("md"))} />
-          <MenuItem icon="printer" label="Print" hint="Ctrl P" onClick={() => (setMenu(null), window.setTimeout(() => window.print(), 50))} />
+          {!pdf && (
+            <>
+              <MenuItem icon="search" label="Find and replace" hint="Ctrl F" onClick={() => (setMenu(null), onFind(!readOnly))} />
+              {!readOnly && <MenuItem icon="file-text" label={readLayout(page.format) ? "Page setup…" : "Show as pages…"} onClick={() => (setMenu(null), onSetup())} />}
+              <MenuItem icon="file-down" label="Export as Word" onClick={() => (setMenu(null), void save("docx"))} />
+              <MenuItem icon="file-down" label="Export as PDF" onClick={() => (setMenu(null), void save("pdf"))} />
+              <MenuItem icon="file-down" label="Export as Markdown" onClick={() => (setMenu(null), void save("md"))} />
+              <MenuItem icon="printer" label="Print" hint="Ctrl P" onClick={() => (setMenu(null), window.setTimeout(() => window.print(), 50))} />
+            </>
+          )}
+          {page.format.source ? <MenuItem icon="download" label="Save the original file" onClick={() => (setMenu(null), void saveOriginal(page, toast))} /> : null}
           {readOnly ? (
             <div className="px-2.5 py-2 text-[13px] text-muted">You can view this page, not change it.</div>
           ) : (
