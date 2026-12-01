@@ -5,8 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 
 /** Asks where to save, then writes the bytes. Returns the path, or null if cancelled. */
-export async function saveBytes(defaultName: string, bytes: Uint8Array): Promise<string | null> {
-  const path = await save({ defaultPath: defaultName, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
+export async function saveBytes(defaultName: string, bytes: Uint8Array, filter: { name: string; extensions: string[] } = { name: "Zip archive", extensions: ["zip"] }): Promise<string | null> {
+  const path = await save({ defaultPath: defaultName, filters: [filter] });
   if (!path) return null;
   await invoke("save_file", bytes, { headers: { "x-path": encodeURIComponent(path) } });
   return path;

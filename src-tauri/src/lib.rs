@@ -15,7 +15,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            let dir = app.path().app_data_dir()?;
+            // Dev builds can point at a scratch database (LUMEN_DATA_DIR) so testing never
+            // touches the real notes; release builds always use the app data dir.
+            let dir = match std::env::var_os("LUMEN_DATA_DIR").filter(|_| cfg!(debug_assertions)) {
+                Some(d) => std::path::PathBuf::from(d),
+                None => app.path().app_data_dir()?,
+            };
             std::fs::create_dir_all(&dir)?;
             app.manage(db::Db::open(&dir.join("lumen.db"))?);
             // While WebView2 starts: read what the first screen will ask for.

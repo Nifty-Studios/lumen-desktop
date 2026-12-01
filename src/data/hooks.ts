@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import type { Modes } from "@lumen/shared/client";
+import { lumen } from "../db/client";
 import { account, onChange } from "./workspace";
 
 /** Runs `load` now and again after every write and whenever the account or its access changes. */
@@ -24,6 +26,13 @@ export function useLive<T>(load: () => Promise<T>, deps: unknown[]): T | undefin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return value;
+}
+
+/** What Lumen is used for (the first-run choice), kept current; null before it's answered. */
+export function useModes(): Modes | null {
+  const [modes, setModes] = useState(() => lumen.profile.modes());
+  useEffect(() => lumen.profile.onChange(() => setModes(lumen.profile.modes())), []);
+  return modes;
 }
 
 /** The signed-in account (or undefined), kept current. */

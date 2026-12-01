@@ -301,7 +301,7 @@ function Header({ page, words, childCount, readOnly, onEnter }: { page: Block; w
   );
 }
 
-function Title({ page, readOnly, onEnter }: { page: Block; readOnly: boolean; onEnter: () => void }) {
+export function Title({ page, readOnly, onEnter }: { page: Block; readOnly: boolean; onEnter: () => void }) {
   const stored = pageTitle(page) === "Untitled" ? "" : pageTitle(page);
   const [value, setValue] = useState(stored);
   const timer = useRef<number>(undefined);

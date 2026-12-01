@@ -13,11 +13,12 @@ import {
   type Place,
 } from "@lumen/shared/ambient";
 import type { IconName } from "@lumen/shared/icons";
-import { AccountError, type ImportSummary } from "@lumen/shared/client";
+import { AccountError, LEGACY_MODES, type ImportSummary } from "@lumen/shared/client";
 import type { Friend } from "@lumen/shared";
 import { getVersion } from "@tauri-apps/api/app";
 import { lumen } from "../db/client";
-import { useAccount } from "../data/hooks";
+import { useAccount, useModes } from "../data/hooks";
+import { ModeCards } from "./onboarding/ModePicker";
 import { useAmbient } from "../ambient/AmbientProvider";
 import { weatherIcon } from "../ambient/Clock";
 import { ScenePerch, ScenePreview } from "../ambient/Scene";
@@ -27,9 +28,10 @@ import { ambientSound } from "../lib/sound";
 import { Icon } from "./Icon";
 import { Button, Segmented, TextInput, Toggle, useToast } from "./ui";
 
-export type SettingsSection = "account" | "friends" | "ai" | "appearance" | "calendar" | "dictionary" | "environment" | "location" | "data" | "about";
+export type SettingsSection = "modes" | "account" | "friends" | "ai" | "appearance" | "calendar" | "dictionary" | "environment" | "location" | "data" | "about";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: IconName }[] = [
+  { id: "modes", label: "Lumen for…", icon: "layout-grid" },
   { id: "account", label: "Account", icon: "circle-user" },
   { id: "friends", label: "Friends", icon: "users" },
   { id: "ai", label: "AI connection", icon: "wand-sparkles" },
@@ -80,6 +82,7 @@ export function Settings({ initial = "appearance", onClose, onSignIn, onSignedOu
           <button onClick={onClose} className="absolute top-4 right-4 grid h-8 w-8 place-items-center rounded-xl text-muted hover:bg-hover hover:text-fg" aria-label="Close">
             <Icon name="x" size={18} />
           </button>
+          {section === "modes" && <ModesSettings />}
           {section === "account" && <Account onSignIn={onSignIn} onSignedOut={onSignedOut} />}
           {section === "friends" && <Friends onSignIn={onSignIn} />}
           {section === "ai" && <AiConnection onSignIn={onSignIn} />}
@@ -114,6 +117,26 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       </div>
       {children}
     </div>
+  );
+}
+
+// ---- what Lumen is for --------------------------------------------------------------------
+
+function ModesSettings() {
+  const modes = useModes() ?? LEGACY_MODES;
+  const [error, setError] = useState<string>();
+  return (
+    <>
+      <Heading title="Lumen for…">Pick what Lumen shows. Turning something off only hides it: your tasks, pages and projects stay safe, and come back when you turn it on again. Saved to your account.</Heading>
+      <ModeCards
+        value={modes}
+        onChange={(m) => {
+          setError(undefined);
+          lumen.profile.setModes(m).catch((e: Error) => setError(e.message));
+        }}
+      />
+      {error && <p className="mt-3 text-[13px] text-danger">{error}</p>}
+    </>
   );
 }
 

@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { getVersion } from "@tauri-apps/api/app";
 import type { ReleaseNote } from "@lumen/shared/client";
 import { lumen } from "../db/client";
-import { InboxButton } from "./Inbox";
 import { canEdit, type Role } from "@lumen/shared";
 import type { Space } from "@lumen/shared/schema/client";
 import { iconColor, resolveIcon, type IconName } from "@lumen/shared/icons";
@@ -25,30 +24,35 @@ import {
 } from "../data/workspace";
 import { MoveMenu } from "./MoveMenu";
 import { useAmbient } from "../ambient/AmbientProvider";
-import { Clock } from "../ambient/Clock";
-import { SceneCorner, SceneCrest, ScenePerch } from "../ambient/Scene";
+import { ScenePerch } from "../ambient/Scene";
+import { DropMarker, dropAt, useDragRow, type DropWhere } from "../shell/dnd";
 import { Icon } from "./Icon";
 import { Kbd, Popover } from "./ui";
 import { updates, useUpdate } from "../lib/updates";
 
-interface Props {
+const ROLE_LABEL: Record<Role, string> = { owner: "Owner", editor: "Can edit", viewer: "Can view" };
+
+/** Section headings inside a side panel. */
+export function PanelHeading({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="group/heading flex items-center justify-between px-1.5 pt-3 pb-1">
+      <span className="text-[11px] font-medium tracking-[0.14em] text-faint uppercase">{children}</span>
+      {actions && <span className="flex gap-0.5 opacity-0 transition-opacity group-hover/heading:opacity-100">{actions}</span>}
+    </div>
+  );
+}
+
+interface NotesProps {
   space: Space;
   role: Role | undefined;
   currentId: string | null;
   onOpen: (id: string) => void;
-  calendarOpen: boolean;
-  onCalendar: () => void;
-  onSearch: () => void;
-  onSettings: (section?: string) => void;
-  onCollapse: () => void;
   onSwitchSpace: (id: string) => void;
-  onSignIn: () => void;
 }
 
-const ROLE_LABEL: Record<Role, string> = { owner: "Owner", editor: "Can edit", viewer: "Can view" };
-
-export function Sidebar({ space, role, currentId, calendarOpen, onCalendar, onOpen, onSearch, onSettings, onCollapse, onSwitchSpace, onSignIn }: Props) {
-  const tree = useLive(() => pageTree(space), [space]) ?? [];
+/** The Notes side panel: the workspace's pages (projects live under Writing), shared pages, the trash. */
+export function NotesPanel({ space, role, currentId, onOpen, onSwitchSpace }: NotesProps) {
+  const tree = (useLive(() => pageTree(space), [space]) ?? []).filter((n) => !n.page.format.project);
   const trash = useLive(trashedPages, []) ?? [];
   const shared = useLive(async () => {
     const pages = await sharedPages();
@@ -59,83 +63,56 @@ export function Sidebar({ space, role, currentId, calendarOpen, onCalendar, onOp
   }, []) ?? [];
   const [trashAnchor, setTrashAnchor] = useState<HTMLElement | null>(null);
   const editable = canEdit(role);
+  const ctx: TreeCtx = { space, editable, currentId, onOpen };
 
   return (
-    <aside className="glass flex w-[272px] shrink-0 flex-col overflow-hidden rounded-[22px] text-[13.5px] select-none">
-      <SceneCrest />
-      <Clock onOpenSky={() => onSettings("environment")} />
-
-      <div className="px-2.5 pb-2">
+    <>
+      <div className="px-2.5 pb-1">
         <SpaceSwitcher space={space} role={role} onSwitch={onSwitchSpace} />
-        <Row icon="search" label="Search" hint={<Kbd>Ctrl K</Kbd>} onClick={onSearch} />
-        <InboxButton onOpen={onOpen} onSwitchSpace={onSwitchSpace} onFriends={() => onSettings("friends")} />
-        <Row icon="calendar-days" label="Calendar" active={calendarOpen} onClick={onCalendar} />
         {editable && <Row icon="plus" label="New page" hint={<Kbd>Ctrl N</Kbd>} onClick={() => createPage(space, null).then(onOpen)} />}
       </div>
-
       <nav className="flex-1 overflow-y-auto px-2.5 pb-3">
-        <div className="group/pages flex items-center justify-between px-1.5 pt-2 pb-1">
-          <span className="text-[11px] font-medium tracking-[0.14em] text-faint uppercase">Pages</span>
-          {editable && (
-            <span className="flex gap-0.5 opacity-0 transition-opacity group-hover/pages:opacity-100">
-              <button
-                className="grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-hover hover:text-fg"
-                onClick={() => createGroup(space, "New group")}
-                aria-label="New group"
-                title="New group"
-              >
-                <Icon name="folder" size={14} />
-              </button>
-              <button
-                className="grid h-6 w-6 place-items-center rounded-md text-faint hover:bg-hover hover:text-fg"
-                onClick={() => createPage(space, null).then(onOpen)}
-                aria-label="New page"
-                title="New page"
-              >
-                <Icon name="plus" size={15} />
-              </button>
-            </span>
-          )}
-        </div>
+        <PanelHeading
+          actions={
+            editable && (
+              <>
+                <SmallButton label="New group" icon="folder" onClick={() => createGroup(space, "New group")} />
+                <SmallButton label="New page" icon="plus" onClick={() => createPage(space, null).then(onOpen)} />
+              </>
+            )
+          }
+        >
+          Pages
+        </PanelHeading>
         {tree.map((node) =>
           isGroup(node.page) ? (
-            <GroupItem key={node.page.id} node={node} space={space} editable={editable} currentId={currentId} onOpen={onOpen} />
+            <GroupItem key={node.page.id} node={node} ctx={ctx} />
           ) : (
-            <TreeItem key={node.page.id} node={node} depth={0} space={space} editable={editable} currentId={currentId} onOpen={onOpen} />
+            <TreeItem key={node.page.id} node={node} depth={0} parentId={null} ctx={ctx} />
           ),
         )}
         {!tree.length && <div className="px-3 py-2 text-muted">No pages yet</div>}
 
         {shared.length > 0 && (
           <>
-            <div className="px-1.5 pt-4 pb-1 text-[11px] font-medium tracking-[0.14em] text-faint uppercase">Shared with me</div>
+            <PanelHeading>Shared with me</PanelHeading>
             {shared.map(({ node, role: r }) => (
               <TreeItem
                 key={node.page.id}
                 node={node}
                 depth={0}
-                space={{ id: node.page.space_id } as Space}
-                editable={canEdit(r)}
-                currentId={currentId}
-                onOpen={onOpen}
+                parentId={null}
+               
+                ctx={{ ...ctx, space: { id: node.page.space_id } as Space, editable: canEdit(r) }}
+                fixed
               />
             ))}
           </>
         )}
       </nav>
-
-      <SceneCorner />
-      <WhatsNewCard />
-      <UpdateCard />
-      <AccountCard onSignIn={onSignIn} />
-
-      <div className="flex items-center gap-1 px-2.5 pt-1 pb-2.5">
+      <div className="flex items-center gap-1 px-2.5 pt-1 pb-1">
         <FooterButton icon="trash" label={trash.length ? `Trash · ${trash.length}` : "Trash"} onClick={(e) => setTrashAnchor(trashAnchor ? null : e)} />
-        <span className="flex-1" />
-        <FooterButton icon="settings" label="Settings" onClick={() => onSettings()} iconOnly />
-        <FooterButton icon="panel-left" label="Hide sidebar (Ctrl \)" onClick={onCollapse} iconOnly />
       </div>
-
       {trashAnchor && (
         <Popover anchor={trashAnchor} onClose={() => setTrashAnchor(null)} width={300}>
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium tracking-[0.14em] text-faint uppercase">Trash</div>
@@ -155,12 +132,12 @@ export function Sidebar({ space, role, currentId, calendarOpen, onCalendar, onOp
           </div>
         </Popover>
       )}
-    </aside>
+    </>
   );
 }
 
 /** The workspace in view, and the others this account can open. */
-function SpaceSwitcher({ space, role, onSwitch }: { space: Space; role: Role | undefined; onSwitch: (id: string) => void }) {
+export function SpaceSwitcher({ space, role, onSwitch }: { space: Space; role: Role | undefined; onSwitch: (id: string) => void }) {
   const spaces = useLive(listSpaces, []) ?? [];
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (spaces.length < 2 && role !== "viewer") return null;
@@ -204,7 +181,7 @@ function SpaceSwitcher({ space, role, onSwitch }: { space: Space; role: Role | u
 }
 
 /** Signed out: a gentle nudge (now and then, after "Later") to sign in and sync. */
-function AccountCard({ onSignIn }: { onSignIn: () => void }) {
+export function AccountCard({ onSignIn }: { onSignIn: () => void }) {
   const { user, reminderDue, available } = useAccount();
   // Shown when the reminder is due, or when the session ended without "Later" (signed out elsewhere).
   if (!available || user || !(reminderDue || !account.skipped)) return null;
@@ -232,7 +209,7 @@ function AccountCard({ onSignIn }: { onSignIn: () => void }) {
 }
 
 /** After an update: what changed, until it's dismissed (or two weeks pass). */
-function WhatsNewCard() {
+export function WhatsNewCard() {
   const [note, setNote] = useState<{ version: string; note: ReleaseNote }>();
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -299,7 +276,7 @@ function WhatsNewCard() {
 }
 
 /** A new version of Lumen: download it, then install it (which restarts the app). */
-function UpdateCard() {
+export function UpdateCard() {
   const u = useUpdate();
   if (u.phase === "idle") return null;
   const button = "rounded-lg px-3 py-1.5 text-[12.5px]";
@@ -343,7 +320,7 @@ function UpdateCard() {
   );
 }
 
-function Row({ icon, label, hint, active, onClick }: { icon: IconName; label: string; hint?: ReactNode; active?: boolean; onClick: () => void }) {
+export function Row({ icon, label, hint, active, onClick }: { icon: IconName; label: string; hint?: ReactNode; active?: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} className={`flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-hover hover:text-fg ${active ? "bg-active text-fg" : "text-muted"}`}>
       <Icon name={icon} size={16} />
@@ -353,7 +330,7 @@ function Row({ icon, label, hint, active, onClick }: { icon: IconName; label: st
   );
 }
 
-function FooterButton({ icon, label, onClick, iconOnly }: { icon: IconName; label: string; onClick: (el: HTMLElement) => void; iconOnly?: boolean }) {
+export function FooterButton({ icon, label, onClick, iconOnly }: { icon: IconName; label: string; onClick: (el: HTMLElement) => void; iconOnly?: boolean }) {
   return (
     <button
       onClick={(e) => onClick(e.currentTarget)}
@@ -367,23 +344,35 @@ function FooterButton({ icon, label, onClick, iconOnly }: { icon: IconName; labe
   );
 }
 
-interface ItemProps {
-  node: PageNode;
-  depth: number;
+interface TreeCtx {
   space: Space;
   editable: boolean;
   currentId: string | null;
   onOpen: (id: string) => void;
 }
 
+/** Drops a dragged page before/after a row, or inside it. */
+function dropPage(dragId: string, target: { id: string; parentId: string | null }, where: DropWhere) {
+  void (where === "inside" ? movePage(dragId, target.id) : movePage(dragId, target.parentId, dropAt(target.id, where))).catch(() => {});
+}
+
 /** A group: a collapsible section header over its pages. Double-click the name to rename it. */
-function GroupItem({ node, space, editable, currentId, onOpen }: Omit<ItemProps, "depth">) {
+function GroupItem({ node, ctx }: { node: PageNode; ctx: TreeCtx }) {
+  const { space, editable, onOpen } = ctx;
   const { page, children } = node;
   const [open, setOpen] = useState(true);
   const [naming, setNaming] = useState(pageTitle(page) === "New group" && editable);
+  const { props, over } = useDragRow({
+    id: page.id,
+    kind: "page",
+    nest: true,
+    draggable: editable && !naming,
+    onDrop: (d, where) => dropPage(d, { id: page.id, parentId: null }, where),
+  });
   return (
     <div className="mt-2">
-      <div className="group flex h-8 items-center gap-1 rounded-xl pr-1 text-faint hover:bg-hover" onClick={() => setOpen((v) => !v)}>
+      <div {...props} className="group relative flex h-8 items-center gap-1 rounded-xl pr-1 text-faint hover:bg-hover" onClick={() => setOpen((v) => !v)}>
+        <DropMarker where={over} />
         <span className="grid h-6 w-6 place-items-center">
           <Icon name="chevron-right" size={13} style={{ transform: open ? "rotate(90deg)" : undefined, transition: "transform 150ms" }} />
         </span>
@@ -404,7 +393,7 @@ function GroupItem({ node, space, editable, currentId, onOpen }: Omit<ItemProps,
           />
         ) : (
           <span
-            className="flex-1 truncate text-[11.5px] font-medium tracking-[0.12em] uppercase"
+            className="relative flex-1 truncate text-[11.5px] font-medium tracking-[0.12em] uppercase"
             onDoubleClick={(e) => {
               e.stopPropagation();
               if (editable) setNaming(true);
@@ -414,7 +403,7 @@ function GroupItem({ node, space, editable, currentId, onOpen }: Omit<ItemProps,
           </span>
         )}
         {editable && (
-          <span className="hidden gap-0.5 group-hover:flex">
+          <span className="relative hidden gap-0.5 group-hover:flex">
             <SmallButton label="Add a page to this group" icon="plus" onClick={() => createPage(space, page.id).then(onOpen)} />
             <SmallButton label="Rename group" icon="pencil" onClick={() => setNaming(true)} />
             <SmallButton
@@ -430,31 +419,45 @@ function GroupItem({ node, space, editable, currentId, onOpen }: Omit<ItemProps,
       </div>
       {open &&
         (children.length ? (
-          children.map((c) => <TreeItem key={c.page.id} node={c} depth={0} space={space} editable={editable} currentId={currentId} onOpen={onOpen} />)
+          children.map((c) => <TreeItem key={c.page.id} node={c} depth={0} parentId={page.id} ctx={ctx} />)
         ) : (
-          <div className="py-1 pl-8 text-[12px] text-faint">Empty · use “Move to” on a page</div>
+          <div className="py-1 pl-8 text-[12px] text-faint">Empty · drag pages here</div>
         ))}
     </div>
   );
 }
 
-function TreeItem({ node, depth, space, editable, currentId, onOpen }: ItemProps) {
+function TreeItem({ node, depth, parentId, ctx, fixed }: { node: PageNode; depth: number; parentId: string | null; ctx: TreeCtx; fixed?: boolean }) {
+  const { space, editable, currentId, onOpen } = ctx;
   const { theme } = useAmbient();
   const [open, setOpen] = useState(false);
   const [moving, setMoving] = useState<HTMLElement | null>(null);
   const { page, children } = node;
   const icon = resolveIcon(page.format.icon);
   const active = page.id === currentId;
+  const { props, over } = useDragRow({
+    id: page.id,
+    kind: "page",
+    nest: true,
+    draggable: editable && !fixed,
+    accept: () => editable && !fixed,
+    onDrop: (d, where) => {
+      dropPage(d, { id: page.id, parentId }, where);
+      if (where === "inside") setOpen(true);
+    },
+  });
 
   return (
     <div>
       <div
-        className={`group flex h-8 cursor-default items-center gap-1 rounded-xl pr-1 transition-colors ${active ? "bg-active text-fg" : "text-muted hover:bg-hover hover:text-fg"}`}
+        {...props}
+        className={`group relative flex h-8 cursor-default items-center gap-1 rounded-xl pr-1 transition-colors ${active ? "bg-active text-fg" : "text-muted hover:bg-hover hover:text-fg"}`}
         style={{ paddingLeft: 4 + depth * 14 }}
         onClick={() => onOpen(page.id)}
       >
+        <DropMarker where={over} indent={depth * 14} />
         <button
-          className={`grid h-6 w-6 place-items-center rounded-md text-faint transition-opacity hover:bg-hover ${children.length ? "" : "opacity-0 group-hover:opacity-60"}`}
+          className={`relative grid h-6 w-6 place-items-center rounded-md text-faint transition-opacity hover:bg-hover ${children.length ? "" : "opacity-0 group-hover:opacity-60"}`}
           onClick={(e) => {
             e.stopPropagation();
             setOpen((v) => !v);
@@ -463,9 +466,9 @@ function TreeItem({ node, depth, space, editable, currentId, onOpen }: ItemProps
         >
           <Icon name="chevron-right" size={14} style={{ transform: open ? "rotate(90deg)" : undefined, transition: "transform 150ms" }} />
         </button>
-        <Icon name={icon.name} size={16} color={iconColor(icon.color, theme.dark)} />
-        <span className={`ml-1 flex-1 truncate ${active ? "font-medium" : ""}`}>{pageTitle(page)}</span>
-        <span className={editable ? "hidden gap-0.5 group-hover:flex" : "hidden"}>
+        <Icon name={icon.name} size={16} color={iconColor(icon.color, theme.dark)} className="relative" />
+        <span className={`relative ml-1 flex-1 truncate ${active ? "font-medium" : ""}`}>{pageTitle(page)}</span>
+        <span className={editable ? "relative hidden gap-0.5 group-hover:flex" : "hidden"}>
           <SmallButton
             label="Add a page inside"
             icon="plus"
@@ -483,7 +486,7 @@ function TreeItem({ node, depth, space, editable, currentId, onOpen }: ItemProps
       {moving && <MoveMenu anchor={moving} page={page} space={space} onClose={() => setMoving(null)} />}
       {open &&
         (children.length ? (
-          children.map((c) => <TreeItem key={c.page.id} node={c} depth={depth + 1} space={space} editable={editable} currentId={currentId} onOpen={onOpen} />)
+          children.map((c) => <TreeItem key={c.page.id} node={c} depth={depth + 1} parentId={page.id} ctx={ctx} fixed={fixed} />)
         ) : (
           <div className="py-1 text-[12px] text-faint" style={{ paddingLeft: 34 + depth * 14 }}>
             No pages inside
@@ -493,7 +496,7 @@ function TreeItem({ node, depth, space, editable, currentId, onOpen }: ItemProps
   );
 }
 
-function SmallButton({ label, icon, onClick }: { label: string; icon: IconName; onClick: (el: HTMLElement) => void }) {
+export function SmallButton({ label, icon, onClick }: { label: string; icon: IconName; onClick: (el: HTMLElement) => void }) {
   return (
     <button
       title={label}

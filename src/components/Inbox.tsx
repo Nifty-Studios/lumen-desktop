@@ -81,7 +81,7 @@ export function InboxButton(props: Actions) {
   );
 }
 
-function InboxList({ onDone, ...actions }: Actions & { onDone: () => void }) {
+export function InboxList({ onDone, ...actions }: Actions & { onDone: () => void }) {
   const { items, unread } = useInbox();
   const toast = useToast();
   const [busy, setBusy] = useState<string>();

@@ -17,6 +17,7 @@ import {
   type Snapshot,
   type SpellcheckHandle,
 } from "@lumen/shared/editor/blocknote";
+import { countWords as sharedCountWords } from "@lumen/shared/writing";
 import type { PageSession } from "../data/workspace";
 import { useAmbient } from "../ambient/AmbientProvider";
 import { SlashMenu } from "./SlashMenu";
@@ -35,6 +36,9 @@ interface Props {
   editable: boolean;
   onReady?: (editor: LumenEditor) => void;
   onWords?: (words: number) => void;
+  /** After each save reaches the database. */
+  onSaved?: () => void;
+  placeholder?: string;
 }
 
 /** Images are stored in the page (no file storage yet), so large photos are scaled down first. */
@@ -60,7 +64,7 @@ const countWords = (editor: LumenEditor) => {
   let words = 0;
   const visit = (blocks: LumenEditor["document"]) => {
     for (const b of blocks) {
-      if (Array.isArray(b.content)) for (const c of b.content) if (c.type === "text") words += c.text.split(/\s+/).filter(Boolean).length;
+      if (Array.isArray(b.content)) words += sharedCountWords(b.content.map((c) => (c.type === "text" ? c.text : "")).join(""));
       visit(b.children);
     }
   };
@@ -68,7 +72,7 @@ const countWords = (editor: LumenEditor) => {
   return words;
 };
 
-export function Editor({ page, session, editable, onReady, onWords }: Props) {
+export function Editor({ page, session, editable, onReady, onWords, onSaved, placeholder }: Props) {
   const { blocks } = session;
   const { theme, settings } = useAmbient();
   const spell = useRef<SpellcheckHandle>(undefined);
@@ -92,7 +96,7 @@ export function Editor({ page, session, editable, onReady, onWords }: Props) {
       domAttributes: { editor: { spellcheck: "false" } },
       dictionary: {
         ...en,
-        placeholders: { ...en.placeholders, default: "Write, or press / for blocks", emptyDocument: "Start writing, or press / for blocks" },
+        placeholders: { ...en.placeholders, default: "Write, or press / for blocks", emptyDocument: placeholder ?? "Start writing, or press / for blocks" },
       },
     },
     [],
@@ -108,7 +112,7 @@ export function Editor({ page, session, editable, onReady, onWords }: Props) {
     if (!dirty.current) return;
     dirty.current = false;
     known.current = snapshot(editor);
-    session.save(editor.document as never).catch(console.error);
+    session.save(editor.document as never).then(() => onSaved?.(), console.error);
   };
 
   useEffect(() => {
