@@ -18,7 +18,8 @@
         "minWidth": 720,
         "minHeight": 480,
         "decorations": false,
-        "backgroundColor": "#0b0c1a"
+        "backgroundColor": "#0b0c1a",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force_high_performance_gpu"
       }
     ],
     "security": {
