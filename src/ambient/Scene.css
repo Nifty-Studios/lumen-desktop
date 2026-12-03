@@ -458,7 +458,7 @@
   }
   to {
     opacity: 0;
-    translate: -14px 60px;
+    translate: 14px 60px;
   }
 }
 .scene .lm-trickle {
