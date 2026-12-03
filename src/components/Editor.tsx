@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
 import { en } from "@blocknote/core/locales";
@@ -77,7 +77,18 @@ const countWords = (editor: LumenEditor) => {
   return words;
 };
 
-export function Editor({ page, session, editable, onReady, onWords, onSaved, placeholder }: Props) {
+/**
+ * The page's editor. It only reads `page` for the first render (the editor owns the document
+ * afterwards), so a new copy of the same page, which arrives after every save, doesn't re-render it.
+ */
+export const Editor = memo(EditorInner, (a, b) => {
+  for (const key of Object.keys({ ...a, ...b }) as (keyof Props)[]) {
+    if (key === "page" ? a.page.id !== b.page.id : a[key] !== b[key]) return false;
+  }
+  return true;
+});
+
+function EditorInner({ page, session, editable, onReady, onWords, onSaved, placeholder }: Props) {
   const { blocks } = session;
   const { theme, settings } = useAmbient();
   const spell = useRef<SpellcheckHandle>(undefined);

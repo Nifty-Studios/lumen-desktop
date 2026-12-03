@@ -4,6 +4,7 @@
 // ~40fps, paused while the window is hidden, one still frame in "still" motion mode.
 
 import { useEffect, useRef } from "react";
+import { isTyping } from "./quiet";
 import type { Celebration as Spec } from "@lumen/shared/calendar";
 import type { Motion } from "@lumen/shared/ambient";
 
@@ -347,7 +348,7 @@ export function Celebration({ effect, motion, dark }: { effect: Effect; motion: 
       frame = requestAnimationFrame(loop);
       acc += now - last;
       last = now;
-      if (acc < 24) return;
+      if (acc < 24 || isTyping()) return;
       step(Math.min(acc, 80) / 1000, now);
       draw(now);
       acc = 0;

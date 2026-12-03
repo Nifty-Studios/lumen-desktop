@@ -1,4 +1,4 @@
-import { createElement, type CSSProperties } from "react";
+import { createElement, memo, type CSSProperties } from "react";
 import { ICON_NODES, type IconName } from "@lumen/shared/icons";
 
 interface Props {
@@ -11,7 +11,7 @@ interface Props {
 }
 
 /** An outline icon from the shared set (24x24, round 1.75px stroke by default). */
-export function Icon({ name, size = 18, strokeWidth = 1.75, color, className, style }: Props) {
+export const Icon = memo(function Icon({ name, size = 18, strokeWidth = 1.75, color, className, style }: Props) {
   return (
     <svg
       width={size}
@@ -29,4 +29,4 @@ export function Icon({ name, size = 18, strokeWidth = 1.75, color, className, st
       {(ICON_NODES[name] ?? []).map(([tag, { key: _, ...attrs }], i) => createElement(tag, { key: i, ...attrs }))}
     </svg>
   );
-}
+});

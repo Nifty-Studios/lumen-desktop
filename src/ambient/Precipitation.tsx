@@ -2,6 +2,7 @@
 // window is hidden, draws a single still frame in "still" motion mode.
 
 import { useEffect, useRef } from "react";
+import { isTyping } from "./quiet";
 import type { Motion, Precipitation as Kind } from "@lumen/shared/ambient";
 
 interface Props {
@@ -105,7 +106,7 @@ export function Precipitation({ kind, intensity, wind, dark, motion }: Props) {
       frame = requestAnimationFrame(loop);
       acc += now - last;
       last = now;
-      if (acc < 24) return; // ~40fps is plenty for weather
+      if (acc < 24 || isTyping()) return; // ~40fps is plenty for weather
       draw(Math.min(acc, 80) / 1000, now);
       acc = 0;
     };

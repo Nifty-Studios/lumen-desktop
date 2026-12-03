@@ -32,7 +32,8 @@ export function Sky() {
   return (
     <div className="sky" style={vars} aria-hidden>
       <div className="sky-gradient" />
-      <Stars shooting={settings.motion === "full" && sky.stars > 0.5} />
+      {/* By day the stars are invisible; not drawing them keeps 50 twinkles from running. */}
+      {sky.stars > 0.02 && <Stars shooting={settings.motion === "full" && sky.stars > 0.5} />}
       <Moon phase={sky.moon.phase} visible={sky.moon.visible * (1 - sky.sun.dim * 0.85)} />
       <Sun altitude={sky.altitude} size={sky.sun.size} visible={sky.sun.visible} dim={sky.sun.dim} dark={theme.dark} />
       <Clouds cover={sky.clouds} wind={sky.wind} calm={calm} storm={sky.storm} />

@@ -7,6 +7,9 @@ import "@blocknote/mantine/style.css";
 import "@fontsource-variable/fraunces";
 import App from "./App";
 import "./index.css";
+import { startQuietTyping } from "./ambient/quiet";
+
+startQuietTyping();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

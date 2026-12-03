@@ -6,6 +6,17 @@
   pointer-events: none;
   contain: strict;
 }
+/* Everything that moves in the sky gets its own compositor layer, so its animation runs on the
+   GPU. Without this WebView2 ticked them on the main thread and repainted the whole window,
+   page and editor included, on every frame, and each keystroke waited ~80 ms for its turn. */
+.star.twinkle,
+.moon-glow,
+.sun-core,
+.sun-halo,
+.sun-rays,
+.fog-band {
+  will-change: transform, opacity;
+}
 .sky-gradient {
   position: absolute;
   inset: 0;
