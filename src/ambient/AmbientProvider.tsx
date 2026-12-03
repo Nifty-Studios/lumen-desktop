@@ -1,7 +1,7 @@
 // Owns everything the living sky needs: settings, the current time, the weather and the
 // location, and turns them into a SkyState and theme colors (applied as CSS variables).
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { computeSky, themeFor, type LumenSettings, type SavedLocation, type SkyState, type ThemeTokens, type Weather } from "@lumen/shared/ambient";
 import { sceneOf } from "@lumen/shared/scenes";
 import { CELEBRATIONS, type ActiveCelebration, type CelebrationId } from "@lumen/shared/calendar";
@@ -181,8 +181,16 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
     [sky, dark, settings.accent, celebration, settings.scene],
   );
 
+  // The colors glide (index.css transitions the registered variables) only when something other
+  // than the clock changed them: a theme, mood, light or dark, the weather. The minute-by-minute
+  // drift of the sky is too small to see, and a transition of those inherited variables restyles
+  // the whole window on every frame for its 2.4 s, which made typing and clicks stutter once a minute.
+  const glideKey = JSON.stringify([dark, settings.accent, settings.scene, settings.envTime, settings.envWeather, settings.liveWeather, celebration?.celebration.id, sky.precip, sky.storm]);
+  const lastGlideKey = useRef(glideKey);
   useLayoutEffect(() => {
     const root = document.documentElement;
+    root.style.transition = glideKey === lastGlideKey.current ? "none" : "";
+    lastGlideKey.current = glideKey;
     for (const [key, name] of VARS) root.style.setProperty(name, String(theme[key]));
     root.style.setProperty("--cloud-light", sky.cloudLight);
     root.style.setProperty("--cloud-shade", sky.cloudShade);
@@ -192,6 +200,7 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
     root.dataset.motion = settings.motion;
     if (celebration) root.dataset.celebration = celebration.celebration.id;
     else delete root.dataset.celebration;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, sky, settings.motion, celebration]);
 
   // Ambient sound follows the weather on screen.

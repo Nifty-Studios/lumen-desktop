@@ -5,10 +5,10 @@
   pointer-events: none;
   user-select: none;
   animation: scene-in 900ms ease-out;
-  /* SVG parts animate on the main thread; a layer of their own keeps those repaints inside the
-     drawing instead of repainting the page (and the editor) under it every frame. */
-  contain: paint;
-  will-change: transform;
+}
+/* Moving parts are lifted onto compositor layers (sprites.ts); while it measures them they stand still. */
+.scene.lm-measuring * {
+  animation: none !important;
 }
 .scene svg {
   display: block;

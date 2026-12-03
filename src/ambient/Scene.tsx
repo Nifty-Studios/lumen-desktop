@@ -25,6 +25,7 @@ import {
   type SceneLook,
 } from "@lumen/shared/scenes";
 import { useAmbient } from "./AmbientProvider";
+import { liftMovingParts } from "./sprites";
 import "./Scene.css";
 import "./SceneSkin.css";
 
@@ -65,8 +66,12 @@ function poke(e: MouseEvent) {
 }
 
 const Art = memo(function Art({ svg, className, style }: { svg: string; className: string; style?: CSSProperties }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Each new drawing's moving parts go onto GPU layers, so they never cost the main thread a frame.
+  useLayoutEffect(() => (ref.current ? liftMovingParts(ref.current) : undefined), [svg]);
   return (
     <div
+      ref={ref}
       className={className}
       style={style}
       aria-hidden
