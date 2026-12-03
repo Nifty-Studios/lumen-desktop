@@ -222,6 +222,19 @@ function Appearance() {
           ]}
         />
       </Field>
+      {settings.motion !== "still" && (
+        <Field label="While typing" hint="Automatic holds the sky and the theme still only if this computer can't keep up with them while you type.">
+          <Segmented
+            value={settings.typingMotion}
+            onChange={(typingMotion) => update({ typingMotion })}
+            options={[
+              { value: "auto", label: "Automatic" },
+              { value: "keep", label: "Keep moving" },
+              { value: "pause", label: "Hold still" },
+            ]}
+          />
+        </Field>
+      )}
       <Field label="Clock">
         <Segmented
           value={settings.clock}
