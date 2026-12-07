@@ -349,8 +349,7 @@
 }
 /* Everything is cut square, like the art. */
 :root[data-scene="medieval"] aside .bg-active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  box-shadow: inset 4px 0 0 var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: 2px;
 }
 :root[data-scene="medieval"] .bg-accent {
@@ -389,10 +388,12 @@
   padding-right: 16px;
 }
 :root[data-scene="medieval"] .lumen-callout {
-  background: color-mix(in srgb, #000 22%, var(--solid));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
+    color-mix(in srgb, #000 22%, var(--solid));
   border-radius: 3px;
   box-shadow:
-    inset 4px 0 0 var(--accent),
+    inset 0 2px 0 color-mix(in srgb, var(--accent) 40%, transparent),
     0 10px 18px -12px var(--shadow);
 }
 :root[data-scene="medieval"] .bn-block-content[data-content-type="codeBlock"] {
