@@ -33,6 +33,7 @@ const INHERITED = [
   "text-anchor",
   "color",
   "visibility",
+  "shape-rendering",
 ];
 /** Effects on an ancestor that a lifted part couldn't keep: those parts stay in the SVG. */
 const GROUP_EFFECTS = ["clip-path", "mask", "filter"];
@@ -43,6 +44,8 @@ const PAD = 6;
 const dm = (m: DOMMatrixInit) => DOMMatrix.fromMatrix(m);
 
 const moves = (el: Element) => [...el.classList].some((c) => c.startsWith("lm-") && !STILL_CLASSES.has(c));
+/** A character the art marked with `p.actor`: lifted whole onto one layer, so a story can move it. */
+const actor = (el: Element) => el.hasAttribute("data-actor");
 
 interface Part {
   el: SVGGraphicsElement;
@@ -202,6 +205,7 @@ function build(part: Part, ctx: Ctx, offset: { x: number; y: number }): HTMLDivE
   const { attrs, opacity, light, poke } = inherited(el, svg);
   const poked = el.getAttribute("data-poke") ?? poke;
   if (poked) layer.dataset.poke = poked;
+  if (!part.still && actor(el)) layer.dataset.actor = el.getAttribute("data-actor")!;
 
   const sprite = document.createElementNS(SVG_NS, "svg");
   sprite.setAttribute("viewBox", `${box.x} ${box.y} ${box.w} ${box.h}`);
@@ -233,7 +237,7 @@ function build(part: Part, ctx: Ctx, offset: { x: number; y: number }): HTMLDivE
 
 /**
  * Lifts the moving parts of the SVG inside `host` onto compositor layers. Returns a function that
- * stops following the drawing's size (the host's content is replaced on the next drawing anyway).
+ * takes the layers away and puts the drawing back as it was.
  */
 export function liftMovingParts(host: HTMLElement): () => void {
   try {
@@ -247,6 +251,8 @@ export function liftMovingParts(host: HTMLElement): () => void {
 }
 
 function lift(host: HTMLElement): () => void {
+  // Layers left from an earlier lift of this drawing go first; they are rebuilt below.
+  for (const old of host.querySelectorAll(":scope > .lm-stage")) old.remove();
   const svg = host.querySelector(":scope > svg") as SVGSVGElement | null;
   if (!svg || typeof DOMMatrix === "undefined") return () => {};
   const vb = svg.viewBox.baseVal;
@@ -256,8 +262,8 @@ function lift(host: HTMLElement): () => void {
 
   host.classList.add("lm-measuring"); // freezes every animation inside while measuring
   const ctx: Ctx = { svg, toDrawing: dm(ctm).inverse(), parts: new Map(), boxes: new Map() };
-  for (const el of svg.querySelectorAll("[class*='lm-']")) {
-    if (!moves(el) || !liftable(el, svg)) continue;
+  for (const el of svg.querySelectorAll("[class*='lm-'], [data-actor]")) {
+    if (!(moves(el) || actor(el)) || !liftable(el, svg)) continue;
     const part = measure(el, ctx.toDrawing);
     if (part) ctx.parts.set(el, part);
   }
@@ -282,10 +288,15 @@ function lift(host: HTMLElement): () => void {
   for (const part of order) stage.appendChild(build(part, ctx, { x: 0, y: 0 }));
   host.classList.remove("lm-measuring");
 
-  // The originals stay in the drawing, hidden and still, so nothing else in it moves.
-  for (const { el } of order) el.setAttribute("style", "display:none");
-  for (const el of ctx.parts.keys())
-    el.setAttribute("class", [...el.classList].filter((c) => !c.startsWith("lm-") || STILL_CLASSES.has(c)).join(" "));
+  // The originals stay in the drawing, hidden and still, so nothing else in it moves. What they
+  // were is kept, to put back when the layers go.
+  const restore: [Element, string, string | null][] = [];
+  const change = (el: Element, name: string, value: string) => {
+    restore.push([el, name, el.getAttribute(name)]);
+    el.setAttribute(name, value);
+  };
+  for (const { el } of order) change(el, "style", "display:none");
+  for (const el of ctx.parts.keys()) change(el, "class", [...el.classList].filter((c) => !c.startsWith("lm-") || STILL_CLASSES.has(c)).join(" "));
   if (getComputedStyle(host).position === "static") host.style.position = "relative";
   host.appendChild(stage);
 
@@ -301,5 +312,16 @@ function lift(host: HTMLElement): () => void {
   place();
   const observer = new ResizeObserver(place);
   observer.observe(svg);
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    stage.remove();
+    // Put the drawing back, so lifting it again (React runs effects twice in development) finds
+    // every part. Otherwise the characters, still marked, were copied a second time from their
+    // hidden originals, and the dragon seemed to stay put while it flew.
+    for (const [el, name, value] of restore.reverse()) {
+      if (value === null) el.removeAttribute(name);
+      else el.setAttribute(name, value);
+    }
+    for (const el of svg.querySelectorAll("[data-lm-part]")) el.removeAttribute("data-lm-part");
+  };
 }

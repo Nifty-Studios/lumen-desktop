@@ -3,6 +3,7 @@
 
 import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { moonLitPath } from "@lumen/shared/ambient";
+import { sceneHasWeather } from "@lumen/shared/scenes";
 import { useAmbient } from "./AmbientProvider";
 import { Precipitation } from "./Precipitation";
 import { Celebration } from "./Celebration";
@@ -39,7 +40,8 @@ export function Sky() {
       <Clouds cover={sky.clouds} wind={sky.wind} calm={calm} storm={sky.storm} />
       <SceneBackdrop />
       {sky.fog > 0 && <Fog />}
-      {sky.precip !== "none" && <Precipitation kind={sky.precip} intensity={sky.intensity} wind={sky.wind} dark={theme.dark || sky.daylight < 0.4} motion={settings.motion} />}
+      {/* A theme that draws its own rain and snow (in its own style, over the window) replaces these. */}
+      {sky.precip !== "none" && !sceneHasWeather(settings.scene) && <Precipitation kind={sky.precip} intensity={sky.intensity} wind={sky.wind} dark={theme.dark || sky.daylight < 0.4} motion={settings.motion} />}
       {sky.storm && settings.motion !== "still" && <Lightning sound={settings.sound} />}
       {celebration && <Celebration effect={celebration.celebration.effect} motion={settings.motion} dark={theme.dark || sky.daylight < 0.4} />}
       <div className="sky-vignette" />

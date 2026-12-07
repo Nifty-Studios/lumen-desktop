@@ -5,7 +5,7 @@ import { account, pageTree, getSpace } from "./data/workspace";
 import { useModes } from "./data/hooks";
 import { AmbientProvider } from "./ambient/AmbientProvider";
 import { Sky } from "./ambient/Sky";
-import { SceneOverhead, SceneRoot } from "./ambient/Scene";
+import { SceneOverhead, SceneRoot, SceneWeather } from "./ambient/Scene";
 import { AuthScreen } from "./components/Auth";
 import { LoadingMark, WelcomeVideo } from "./components/Intro";
 import { ModePicker } from "./components/onboarding/ModePicker";
@@ -103,6 +103,7 @@ function Screens() {
         <Sky />
         <SceneRoot />
         <SceneOverhead />
+        <SceneWeather />
         {boot.state === "auth" ? (
           <AuthScreen
             onDone={() => setBoot({ state: "ready" })}

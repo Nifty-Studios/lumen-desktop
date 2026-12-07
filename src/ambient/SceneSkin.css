@@ -334,3 +334,77 @@
 :root[data-scene] .paper {
   border-radius: 4px;
 }
+
+/* ================= Medieval: dark stone, torchlight and gold ================= */
+
+/* The page is a dark stone wall: faint courses of masonry, warmed by torchlight from above. */
+:root[data-scene="medieval"] .sheet::before {
+  background-image:
+    radial-gradient(90% 55% at 50% 0%, color-mix(in srgb, #ffb45a 6%, transparent), transparent 70%),
+    repeating-linear-gradient(180deg, transparent 0 46px, color-mix(in srgb, #000 7%, transparent) 46px 48px);
+}
+/* The sidebar is the tower's inside: darker toward the floor, where the tower stands. */
+:root[data-scene="medieval"] aside.glass {
+  background-image: linear-gradient(180deg, color-mix(in srgb, #ffb45a 4%, transparent), transparent 30%, color-mix(in srgb, #000 18%, transparent));
+}
+/* Everything is cut square, like the art. */
+:root[data-scene="medieval"] aside .bg-active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 4px 0 0 var(--accent);
+  border-radius: 2px;
+}
+:root[data-scene="medieval"] .bg-accent {
+  border-radius: 3px;
+  box-shadow:
+    inset 0 2px 0 color-mix(in srgb, #fff2b0 40%, transparent),
+    0 3px 0 color-mix(in srgb, var(--accent) 45%, #000),
+    0 8px 16px -10px var(--shadow);
+  transition:
+    translate 80ms,
+    box-shadow 80ms;
+}
+:root[data-scene="medieval"] .bg-accent:active {
+  translate: 0 3px;
+  box-shadow: inset 0 2px 0 color-mix(in srgb, #fff2b0 40%, transparent);
+}
+:root[data-scene="medieval"] aside .bg-accent-soft {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  border-radius: 3px;
+  box-shadow:
+    inset 0 2px 0 color-mix(in srgb, var(--accent) 40%, transparent),
+    0 10px 18px -12px var(--shadow);
+}
+/* Dialogs: a slab of stone with a gold edge of light along the top. */
+:root[data-scene="medieval"] .surface {
+  border-radius: 4px;
+  background-image: linear-gradient(180deg, color-mix(in srgb, #ffb45a 8%, transparent), transparent 90px);
+  box-shadow:
+    inset 0 2px 0 color-mix(in srgb, var(--accent) 45%, transparent),
+    0 24px 48px -16px var(--shadow);
+}
+/* Headings stand on a gold rule of pixels. */
+:root[data-scene="medieval"] .bn-block-content[data-content-type="heading"] .bn-inline-content {
+  background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 6px) left bottom / 100% 2px no-repeat;
+  width: fit-content;
+  padding-right: 16px;
+}
+:root[data-scene="medieval"] .lumen-callout {
+  background: color-mix(in srgb, #000 22%, var(--solid));
+  border-radius: 3px;
+  box-shadow:
+    inset 4px 0 0 var(--accent),
+    0 10px 18px -12px var(--shadow);
+}
+:root[data-scene="medieval"] .bn-block-content[data-content-type="codeBlock"] {
+  background: color-mix(in srgb, #000 30%, transparent);
+  border-radius: 3px;
+}
+:root[data-scene="medieval"] .bn-block-content[data-content-type="quote"] blockquote {
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 14px;
+  font-style: italic;
+}
+/* The art is pixels: never smoothed when it's scaled. */
+:root[data-scene="medieval"] .scene svg {
+  image-rendering: pixelated;
+}

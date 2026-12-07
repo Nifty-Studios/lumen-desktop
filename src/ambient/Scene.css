@@ -66,6 +66,40 @@
     display: none;
   }
 }
+/* A theme that fills the whole sidebar (the Medieval tower): behind the sidebar's words (the
+   sidebar's glass is a stacking context), leaving room at its foot for its ground. */
+.scene-panel {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.scene-panel > .scene {
+  position: absolute;
+  inset: 0;
+}
+.scene-panel-foot {
+  flex: none;
+  height: 96px;
+}
+@media (max-height: 700px) {
+  .scene-panel-foot {
+    display: none;
+  }
+}
+@media (max-height: 920px) {
+  .scene-panel-foot:has(+ .bg-accent-soft) {
+    display: none;
+  }
+}
+/* A theme's own rain and snow, over the whole window: over the glass and the words, under the
+   bunting (z 15), dialogs and menus. Drawn at the window's size, so its pixels stay whole. */
+.scene-weather {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 14;
+}
 
 .scene-preview {
   position: absolute;
@@ -702,4 +736,335 @@
 [data-motion="calm"] .scene .lm-meteor,
 [data-motion="calm"] .scene .lm-patrol {
   animation: none;
+}
+
+/* ---- Medieval: pixel art ----
+   Nothing slides between pixels. Pictures of one thing take turns (flames, flags, grass in the
+   wind, the strumming hand, the cloth), whole layers shift a pixel in the wind, and drifting
+   things (notes, embers, smoke, leaves) move in steps, as in an old game. */
+
+.scene .lm-px-f2 {
+  animation-name: lm-px-f2;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-f2 {
+  0% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.scene .lm-px-f3 {
+  animation-name: lm-px-f3;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-f3 {
+  0% {
+    opacity: 1;
+  }
+  33.333%,
+  100% {
+    opacity: 0;
+  }
+}
+.scene .lm-px-nudge {
+  animation-name: lm-px-nudge;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-nudge {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: var(--nx, 2px) var(--ny, 0px);
+  }
+}
+/* Rising (notes, embers, smoke, sleep): --dx/--dy in drawing units, --n steps of one pixel. */
+.scene .lm-px-rise,
+.scene .lm-px-ember,
+.scene .lm-px-smoke,
+.scene .lm-px-song,
+.scene .lm-px-zzz {
+  animation-name: lm-px-rise;
+  animation-timing-function: steps(var(--n, 12));
+}
+@keyframes lm-px-rise {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  10%,
+  70% {
+    opacity: 1;
+  }
+  to {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+  }
+}
+/* A leaf falls swinging side to side. */
+.scene .lm-px-leaf {
+  animation-name: lm-px-leaf;
+  animation-timing-function: steps(8);
+}
+@keyframes lm-px-leaf {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  25% {
+    translate: calc(var(--dx) * 0.1 + 6px) calc(var(--dy) * 0.25);
+  }
+  50% {
+    translate: calc(var(--dx) * 0.5 - 6px) calc(var(--dy) * 0.5);
+  }
+  75% {
+    translate: calc(var(--dx) * 0.7 + 6px) calc(var(--dy) * 0.75);
+  }
+  88% {
+    opacity: 1;
+  }
+  to {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+  }
+}
+/* Birds cross, then the sky is empty for a while. */
+.scene .lm-px-fly {
+  animation-name: lm-px-fly;
+  animation-timing-function: steps(60);
+}
+@keyframes lm-px-fly {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  40% {
+    translate: var(--dx) -8px;
+    opacity: 1;
+  }
+  43%,
+  to {
+    translate: var(--dx) -8px;
+    opacity: 0;
+  }
+}
+/* Rain and snow: a tile of drops falling one tile, over and over, in --n steps of whole pixels. */
+.scene .lm-px-pour {
+  animation-name: lm-px-pour;
+  animation-timing-function: steps(var(--n, 12));
+}
+/* Butterflies and bats flit about a spot: to three points and home, a pixel a step. */
+.scene .lm-px-wander {
+  animation-name: lm-px-wander;
+  animation-timing-function: steps(var(--n, 12));
+}
+@keyframes lm-px-wander {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: var(--ax) var(--ay);
+  }
+  50% {
+    translate: var(--bx) var(--by);
+  }
+  75% {
+    translate: var(--cx) var(--cy);
+  }
+}
+/* Fireflies wander the same way, blinking as they go. */
+.scene .lm-px-firefly {
+  animation-name: lm-px-firefly;
+  animation-timing-function: steps(var(--n, 12));
+}
+@keyframes lm-px-firefly {
+  0%,
+  100% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  8%,
+  20% {
+    opacity: 1;
+  }
+  25% {
+    translate: var(--ax) var(--ay);
+    opacity: 0.2;
+  }
+  32%,
+  45% {
+    opacity: 1;
+  }
+  50% {
+    translate: var(--bx) var(--by);
+    opacity: 0.1;
+  }
+  58%,
+  70% {
+    opacity: 1;
+  }
+  75% {
+    translate: var(--cx) var(--cy);
+    opacity: 0.3;
+  }
+  82%,
+  92% {
+    opacity: 1;
+  }
+}
+/* Eyes in the dark (the owl in the oak), blinking now and then. */
+.scene .lm-px-wink {
+  animation-name: lm-px-wink;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-wink {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  93%,
+  96% {
+    opacity: 0;
+  }
+  97%,
+  100% {
+    opacity: 1;
+  }
+}
+/* Firelight on the stones and the grass, flickering with the flames. */
+.scene .lm-px-flicker {
+  animation-name: lm-px-flicker;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  20% {
+    opacity: 0.8;
+  }
+  45% {
+    opacity: 0.94;
+  }
+  70% {
+    opacity: 0.76;
+  }
+  85% {
+    opacity: 0.9;
+  }
+}
+@keyframes lm-px-pour {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--dx, 0px) var(--dy);
+  }
+}
+/* Calm: the pictures hold still on their first frame, and nothing drifts or crosses. */
+[data-motion="calm"] .scene .lm-px-f2,
+[data-motion="calm"] .scene .lm-px-f3,
+[data-motion="calm"] .scene .lm-px-nudge,
+[data-motion="calm"] .scene .lm-px-wink,
+[data-motion="calm"] .scene .lm-px-flicker,
+[data-motion="calm"] .scene .lm-px-pour {
+  animation-play-state: paused;
+}
+[data-motion="calm"] .scene .lm-px-wander,
+[data-motion="calm"] .scene .lm-px-firefly {
+  animation: none;
+}
+[data-motion="calm"] .scene .lm-px-rise,
+[data-motion="calm"] .scene .lm-px-ember,
+[data-motion="calm"] .scene .lm-px-smoke,
+[data-motion="calm"] .scene .lm-px-song,
+[data-motion="calm"] .scene .lm-px-zzz,
+[data-motion="calm"] .scene .lm-px-leaf,
+[data-motion="calm"] .scene .lm-px-fly {
+  animation: none;
+  opacity: 0;
+}
+
+/* The stories: a flyer over the page, and little bursts (hearts, sparkles, smoke). */
+.kd-flight {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.kd-flight.is-front {
+  z-index: 6;
+}
+.kd-flyer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.kd-flyer svg {
+  display: block;
+  overflow: visible;
+}
+.kd-flyer .kd-fire {
+  transition: opacity 180ms ease;
+}
+.kd-flyer.is-roaring .kd-fire {
+  opacity: 1;
+}
+.kd-burst {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.scene [data-actor].kd-away {
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.scene [data-actor] {
+  transition: opacity 400ms ease;
+}
+/* The flyer is outside the drawing, so its wings get their frames here. */
+.kd-flyer .lm-px-f2 {
+  animation-name: lm-px-f2;
+  animation-timing-function: step-end;
+  animation-iteration-count: infinite;
+}
+/* Pixel characters hop when poked; they don't squash. */
+:root[data-scene="medieval"] .scene [data-poke].is-poked {
+  animation: lm-px-hop 0.5s steps(1, end) 1;
+}
+@keyframes lm-px-hop {
+  0% {
+    translate: 0 0;
+  }
+  20% {
+    translate: 0 -4px;
+  }
+  40% {
+    translate: 0 -6px;
+  }
+  60% {
+    translate: 0 -4px;
+  }
+  80%,
+  100% {
+    translate: 0 0;
+  }
 }

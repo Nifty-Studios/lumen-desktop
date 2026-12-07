@@ -1,31 +1,38 @@
 // The theme's drawings (see @lumen/shared/scenes). A theme dresses the whole window: far
 // silhouettes behind the glass, a piece hanging from the top, a band across the top of the
 // sidebar and a vignette at its foot, a tall piece up the right side of the page with the
-// ground along its bottom, and somebody sitting on top of each dialog. They are redrawn only
-// when the light, the weather, the day or the accent really changes, so their little
-// animations are not restarted every minute.
+// ground along its bottom, and somebody sitting on top of each dialog. A theme can also fill
+// the whole sidebar (the Medieval tower, behind the sidebar's words) and draw its own rain and
+// snow over the window. They are redrawn only when the light, the weather, the day or the
+// accent really changes, so their little animations are not restarted every minute.
+// How the Medieval theme is made: shared/docs/medieval-theme.md.
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import {
-  sceneBackdrop,
-  sceneCorner,
-  sceneCrest,
-  sceneFloor,
-  sceneLook,
-  sceneOverhead,
-  scenePerch,
-  sceneRail,
+  dayPart,
   SCENE_CORNER,
   SCENE_CREST,
   SCENE_FLOOR_HEIGHT,
   SCENE_OVERHEAD_HEIGHT,
   SCENE_PERCH,
-  SCENE_RAIL_WIDTH,
+  sceneBackdrop,
+  sceneCorner,
+  sceneCrest,
+  sceneFloor,
+  sceneHasPanel,
   type SceneId,
+  sceneLook,
   type SceneLook,
+  sceneOverhead,
+  scenePanel,
+  scenePerch,
+  sceneRail,
+  sceneRailWidth,
+  sceneWeather,
 } from "@lumen/shared/scenes";
 import { useAmbient } from "./AmbientProvider";
 import { liftMovingParts } from "./sprites";
+import { playStory } from "./storybook";
 import "./Scene.css";
 import "./SceneSkin.css";
 
@@ -36,19 +43,29 @@ function useLook(): { scene: SceneId | null; look: SceneLook; key: string } {
   const daylight = Math.round(live.daylight * 20) / 20;
   // The sky colors only matter to the backdrop and the window, so they are left out of `key`:
   // dusk does not redraw the lamps and the fox.
-  const key = `${live.dark}|${daylight}|${live.snow}|${live.rain}|${live.storm}|${live.accent}|${live.animated}|${live.celebration}|${live.season}|${live.month}-${live.day}`;
+  // The part of the day is in it too: the Medieval theme tells a different scene in each.
+  const key = `${dayPart(live)}|${live.dark}|${daylight}|${live.snow}|${live.rain}|${live.storm}|${live.accent}|${live.animated}|${live.celebration}|${live.season}|${live.month}-${live.day}`;
   const skyKey = live.sky.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const look = useMemo(() => ({ ...live, daylight }), [key, skyKey]);
+  if (settings.scene) current = { scene: settings.scene, look };
   return { scene: settings.scene, look, key };
 }
 
 const LIGHTS = "lumen.scene.lights";
+/** The theme and moment the stories draw their characters in. */
+let current: { scene: SceneId; look: SceneLook } | undefined;
 
 /** Poking something in a drawing makes it jump; poking a lamp, a lantern or a sign switches the lights. */
 function poke(e: MouseEvent) {
-  const el = (e.target as Element).closest<SVGElement>("[data-poke]");
-  if (!el) return;
+  const el = (e.target as Element).closest<HTMLElement | SVGElement>("[data-poke]");
+  if (el) pokeAt(el);
+}
+
+function pokeAt(el: HTMLElement | SVGElement) {
+  // A character with a story plays it (the dragon flies); the others jump too.
+  const who = el.closest<HTMLElement | SVGElement>("[data-actor]") ?? el;
+  if (current && playStory(who, current.scene, current.look)) return;
   el.classList.remove("is-poked");
   void el.getBoundingClientRect();
   el.classList.add("is-poked");
@@ -106,15 +123,23 @@ export function SceneBackdrop() {
   return <Art key={scene} svg={svg} className="scene scene-backdrop" />;
 }
 
-function useWindowWidth(step: number) {
-  const [width, setWidth] = useState(() => Math.ceil(window.innerWidth / step) * step);
+/** The window's size, rounded up to `step` pixels so a drag of its edge doesn't redraw every frame. */
+function useWindowSize(step: number) {
+  const [size, setSize] = useState(() => ({ w: Math.ceil(window.innerWidth / step) * step, h: Math.ceil(window.innerHeight / step) * step }));
   useEffect(() => {
-    const on = () => setWidth(Math.ceil(window.innerWidth / step) * step);
+    const on = () =>
+      setSize((s) => {
+        const w = Math.ceil(window.innerWidth / step) * step;
+        const h = Math.ceil(window.innerHeight / step) * step;
+        return w === s.w && h === s.h ? s : { w, h };
+      });
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, [step]);
-  return width;
+  return size;
 }
+
+const useWindowWidth = (step: number) => useWindowSize(step).w;
 
 /** Hangs from the top edge of the window, a little in front of the glass. */
 export function SceneOverhead() {
@@ -135,13 +160,84 @@ export function SceneCrest() {
   return <Art key={scene} svg={svg} className="scene scene-crest" style={{ aspectRatio: `${SCENE_CREST.width} / ${SCENE_CREST.height}` }} />;
 }
 
-/** The vignette at the bottom of the sidebar. */
+/**
+ * The vignette at the bottom of the sidebar; or, for a theme that fills the whole sidebar, that
+ * drawing (behind the words) and some room at its foot, where its ground shows.
+ */
 export function SceneCorner() {
   const { scene, look, key } = useLook();
+  const panel = sceneHasPanel(scene);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const svg = useMemo(() => (scene ? sceneCorner(scene, look).svg : ""), [scene, key]);
+  const svg = useMemo(() => (scene && !panel ? sceneCorner(scene, look).svg : ""), [scene, key, panel]);
   if (!scene) return null;
+  if (panel)
+    return (
+      <>
+        <ScenePanel scene={scene} />
+        <div className="scene-panel-foot" aria-hidden />
+      </>
+    );
   return <Art key={scene} svg={svg} className="scene scene-corner" style={{ aspectRatio: `${SCENE_CORNER.width} / ${SCENE_CORNER.height}` }} />;
+}
+
+/** What a click on the sidebar's own things lands on (those keep their click). */
+const OWN = "button, a, input, textarea, select, label, [role='button'], [role='menuitem'], [role='treeitem'], [role='option'], [contenteditable], [draggable='true'], [data-poke]";
+
+/**
+ * The whole sidebar, behind its words (the sidebar's glass is a stacking context, so z-index -1
+ * puts it over the glass and under everything in the sidebar). It draws to the sidebar's height.
+ * The words cover most of it, so a click on the sidebar that lands on nothing of the sidebar's
+ * own pokes whatever is drawn under it (the princess at her window).
+ */
+function ScenePanel({ scene }: { scene: SceneId }) {
+  const { look, key } = useLook();
+  const ref = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const host = ref.current;
+    const side = host?.parentElement;
+    if (!host || !side) return;
+    // Rounded up to 4 px: the foot always meets the bottom (xMidYMax slice), and the top, with the
+    // window beside the clock, moves by at most 3 px, while a resize redraws only every 4 px.
+    const measure = () => setHeight(Math.ceil(side.clientHeight / 4) * 4);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(side);
+    const click = (e: globalThis.MouseEvent) => {
+      if ((e.target as Element).closest(OWN)) return;
+      const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => host.contains(el));
+      const hit = under?.closest<HTMLElement | SVGElement>("[data-poke]");
+      if (hit) pokeAt(hit);
+    };
+    side.addEventListener("click", click);
+    return () => {
+      ro.disconnect();
+      side.removeEventListener("click", click);
+    };
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const svg = useMemo(() => (height ? (scenePanel(scene, look, height)?.svg ?? "") : ""), [scene, key, height]);
+  return (
+    <div ref={ref} className="scene-panel" aria-hidden>
+      {svg && <Art key={scene} svg={svg} className="scene scene-panel-art" />}
+    </div>
+  );
+}
+
+/**
+ * Rain and snow over the whole window, for a theme that draws its own (the sky's are left out
+ * then): over the glass and the words, under the bunting, dialogs and menus. Drawn at the
+ * window's size, a pixel to a pixel, so the drops stay crisp.
+ */
+export function SceneWeather() {
+  const { scene, look } = useLook();
+  const { w, h } = useWindowSize(120);
+  const part = dayPart(look);
+  // Only what the rain looks like redraws it, so it doesn't start over when the light shifts.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const svg = useMemo(() => (scene ? (sceneWeather(scene, look, w, h)?.svg ?? "") : ""), [scene, part, look.rain, look.snow, look.storm, look.animated, w, h]);
+  if (!scene || !svg) return null;
+  return <Art key={scene} svg={svg} className="scene scene-weather" style={{ width: w, height: h }} />;
 }
 
 /** Width of the text column the page keeps clear (PageView's max width). */
@@ -168,9 +264,10 @@ export function ScenePage({ rail = true }: { rail?: boolean }) {
   }, [scene]);
 
   // The text column moves over to share the page with the rail (see .scene-pad), so the
-  // rail gets whatever lies right of the text itself.
-  const railWidth = rail ? Math.max(0, Math.min(SCENE_RAIL_WIDTH, size.w - (COLUMN - GUTTER) - 20)) : 0;
-  const scale = railWidth / SCENE_RAIL_WIDTH;
+  // rail gets whatever lies right of the text itself, up to the theme's own width.
+  const full = scene ? sceneRailWidth(scene) : 240;
+  const railWidth = rail ? Math.max(0, Math.min(full, size.w - (COLUMN - GUTTER) - 20)) : 0;
+  const scale = railWidth / full;
   const showRail = !!scene && railWidth >= 150 && size.h >= 380;
   useLayoutEffect(() => {
     const sheet = ref.current?.parentElement;
