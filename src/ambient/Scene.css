@@ -819,6 +819,25 @@
     opacity: 0;
   }
 }
+/* Mud kicked up in the storm dance: it flies off in a few steps on its beat, then nothing until the next round. */
+.scene .lm-px-splash {
+  animation-name: lm-px-splash;
+  animation-timing-function: steps(var(--n, 5));
+}
+@keyframes lm-px-splash {
+  from {
+    translate: 0 0;
+    opacity: 1;
+  }
+  20% {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+  }
+  to {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+  }
+}
 /* A leaf falls swinging side to side. */
 .scene .lm-px-leaf {
   animation-name: lm-px-leaf;
@@ -1001,6 +1020,7 @@
 [data-motion="calm"] .scene .lm-px-firefly {
   animation: none;
 }
+[data-motion="calm"] .scene .lm-px-splash,
 [data-motion="calm"] .scene .lm-px-rise,
 [data-motion="calm"] .scene .lm-px-ember,
 [data-motion="calm"] .scene .lm-px-smoke,
