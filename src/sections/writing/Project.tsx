@@ -2,7 +2,7 @@
 // scrivenings, corkboard, outliner), the inspector beside it, focus (composition) mode, and
 // the project's overview with goals and stats.
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { addDays, today as todayYmd, parseYmd } from "@lumen/shared/calendar";
 import { diffWords, LABEL_COLORS, type DocDetails, type GoalProgress, type Label, type Status } from "@lumen/shared/writing";
@@ -13,7 +13,7 @@ import { lumen } from "../../db/client";
 import { useLive } from "../../data/hooks";
 import { getBlock, openPage } from "../../data/workspace";
 import { useAmbient } from "../../ambient/AmbientProvider";
-import { ScenePerch } from "../../ambient/Scene";
+import { ScenePage, ScenePerch } from "../../ambient/Scene";
 import { Editor, type LumenEditor } from "../../components/Editor";
 import { Icon } from "../../components/Icon";
 import { Title } from "../../components/PageView";
@@ -107,14 +107,25 @@ export function ProjectView({ binder, view, go, ctx, pane }: { binder: Binder; v
     return () => window.removeEventListener("keydown", onKey);
   }, [selected]);
 
-  if (!selected) return <Overview binder={binder} progress={progress} onOpen={(id) => at({ docId: id })} onCompile={() => setCompiling(true)} />;
+  if (!selected)
+    return (
+      <>
+        <ScenePage rail={false} />
+        <Overview binder={binder} progress={progress} onOpen={(id) => at({ docId: id })} onCompile={() => setCompiling(true)} />
+      </>
+    );
 
   const mode: WritingMode = view.mode ?? (selected.folder ? "corkboard" : "document");
   const board = selected.children.length ? selected : (parentOf(binder, selected.id) ?? selected);
   const inspected = (mode === "corkboard" || mode === "outliner") && card ? (binder.byId.get(card) ?? selected) : selected;
 
+  // The theme dresses the writing too: the ground along the bottom, and up the right side the
+  // rail (in the document and scrivenings), behind the inspector, which turns see-through for it.
+  // The text column only moves over for the part of the rail the inspector doesn't cover.
+  const text = mode === "document" || mode === "scrivenings";
   return (
-    <div className="flex h-full">
+    <div className="relative flex h-full" style={{ "--scene-beside": inspector ? `${INSPECTOR_WIDTH}px` : "0px" } as CSSProperties}>
+      <ScenePage rail={text} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-12 flex-none items-center gap-2 pr-14 pl-4">
           <span className="flex-1" />
@@ -200,7 +211,7 @@ function DocumentPane({ id, editable, onSaved, kind }: { id: string; editable: b
   if (!page || !session) return null;
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-[740px] px-14 pt-6 pb-[40vh]" data-kind={kind}>
+      <div className="scene-pad-writing mx-auto max-w-[740px] px-14 pt-6 pb-[40vh]" data-kind={kind}>
         <Title page={page} readOnly={!editable} onEnter={() => editor?.focus()} />
         <div className="mt-2 mb-6 text-[12.5px] text-faint">
           {words.toLocaleString()} {words === 1 ? "word" : "words"}
@@ -226,7 +237,7 @@ function Scrivenings({ docs, editable, onSaved, kind }: { docs: BinderNode[]; ed
   if (!docs.length) return <div className="grid h-full place-items-center text-[13.5px] text-muted">No documents in here yet.</div>;
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-[740px] px-14 pt-6 pb-[40vh]">
+      <div className="scene-pad-writing mx-auto max-w-[740px] px-14 pt-6 pb-[40vh]">
         {docs.map((d, i) => (
           <section key={d.id}>
             {i > 0 && (
@@ -347,7 +358,7 @@ interface BoardProps {
 function Corkboard({ binder, folder, selected, onSelect, onOpen, editable }: BoardProps) {
   return (
     <div className="h-full overflow-y-auto" onClick={() => onSelect("")}>
-      <div className="px-8 pt-4 pb-16">
+      <div className="scene-room px-8 pt-4 pb-16">
         <div className="mb-4 flex items-baseline gap-3">
           <h2 className="font-serif text-[24px] font-semibold">{folder.title}</h2>
           <span className="text-[12.5px] text-faint">
@@ -449,7 +460,7 @@ function Outliner({ binder, folder, selected, onSelect, onOpen, editable }: Boar
   const labels = binder.project.meta.labels;
   const statuses = binder.project.meta.statuses;
   return (
-    <div className="h-full overflow-auto px-6 pt-2 pb-16">
+    <div className="scene-room h-full overflow-auto px-6 pt-2 pb-16">
       <table className="w-full min-w-[820px] border-separate border-spacing-y-0.5 text-[13px]">
         <thead>
           <tr className="text-left text-[11px] font-medium tracking-[0.1em] text-faint uppercase">
@@ -553,10 +564,13 @@ function InlineText({ value, placeholder, editable, numeric, onSave }: { value: 
 
 // ---- inspector -----------------------------------------------------------------------------
 
+/** The inspector's width; the text column takes it into account when the theme's rail lies under it. */
+const INSPECTOR_WIDTH = 300;
+
 function Inspector({ node, binder }: { node: BinderNode; binder: Binder }) {
   const [tab, setTab] = useState<"details" | "snapshots">("details");
   return (
-    <aside className="animate-fade flex w-[300px] shrink-0 flex-col overflow-y-auto px-5 pt-14 pb-6 [&>*]:shrink-0" style={{ background: "var(--hover)" }}>
+    <aside className="writing-inspector animate-fade relative z-[6] flex shrink-0 flex-col overflow-y-auto px-5 pt-14 pb-6 [&>*]:shrink-0" style={{ width: INSPECTOR_WIDTH }}>
       <div className="mb-1 truncate font-serif text-[18px] font-semibold">{node.title}</div>
       <div className="mb-4 text-[12px] text-faint">
         {(node.folder ? node.totalWords : node.words).toLocaleString()} words
@@ -825,7 +839,7 @@ function Overview({ binder, progress, onOpen, onCompile }: { binder: Binder; pro
   const draft = binder.roots.draft;
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-[880px] px-10 pt-12 pb-16">
+      <div className="scene-room mx-auto max-w-[880px] px-10 pt-12 pb-16">
         <ProjectTitle id={project.id} title={project.title} editable={editable} />
         <div className="mt-2 mb-8 flex flex-wrap items-center gap-2">
           {draft && (

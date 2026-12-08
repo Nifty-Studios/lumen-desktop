@@ -769,6 +769,20 @@
     opacity: 0;
   }
 }
+/* Four pictures (the snowman going up a ball at a time). */
+.scene .lm-px-f4 {
+  animation-name: lm-px-f4;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-f4 {
+  0% {
+    opacity: 1;
+  }
+  25%,
+  100% {
+    opacity: 0;
+  }
+}
 .scene .lm-px-nudge {
   animation-name: lm-px-nudge;
   animation-timing-function: step-end;
@@ -976,6 +990,7 @@
 /* Calm: the pictures hold still on their first frame, and nothing drifts or crosses. */
 [data-motion="calm"] .scene .lm-px-f2,
 [data-motion="calm"] .scene .lm-px-f3,
+[data-motion="calm"] .scene .lm-px-f4,
 [data-motion="calm"] .scene .lm-px-nudge,
 [data-motion="calm"] .scene .lm-px-wink,
 [data-motion="calm"] .scene .lm-px-flicker,

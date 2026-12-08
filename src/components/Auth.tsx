@@ -2,7 +2,8 @@
 // sidebar card or Settings) it opens over the app. "Later" keeps Lumen on this device only.
 
 import { useState, type FormEvent } from "react";
-import { MIN_PASSWORD } from "@lumen/shared";
+import { MIN_PASSWORD, PRIVACY_URL, TERMS_URL } from "@lumen/shared";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { AccountError, AccountSwitchError } from "@lumen/shared/client";
 import { lumen } from "../db/client";
 import { Icon } from "./Icon";
@@ -129,6 +130,20 @@ export function AuthScreen({ onDone, onLater, onClose }: Props) {
         {busy && <Icon name="loader-circle" size={16} className="animate-spin" />}
         {busy ? "One moment…" : mode === "signup" ? "Create account" : "Log in"}
       </button>
+
+      {mode === "signup" && (
+        <p className="mt-3 text-center text-[11.5px] leading-relaxed text-faint">
+          By creating an account you agree to the{" "}
+          <button type="button" className="text-muted underline-offset-2 hover:underline" onClick={() => void openUrl(TERMS_URL)}>
+            terms
+          </button>{" "}
+          and the{" "}
+          <button type="button" className="text-muted underline-offset-2 hover:underline" onClick={() => void openUrl(PRIVACY_URL)}>
+            privacy policy
+          </button>
+          .
+        </p>
+      )}
 
       {onLater && (
         <button type="button" onClick={onLater} className="mt-3 w-full rounded-xl py-2 text-[13px] text-muted transition-colors hover:bg-hover hover:text-fg">

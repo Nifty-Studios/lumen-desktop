@@ -25,6 +25,8 @@ import { ScenePerch, ScenePreview } from "../ambient/Scene";
 import { SCENES, type SceneId } from "@lumen/shared/scenes";
 import { pickFile, saveBytes } from "../lib/files";
 import { ambientSound } from "../lib/sound";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { OPEN_SOURCE, PRIVACY_URL, SOURCE_URL, TERMS_URL, WEATHER_CREDIT } from "@lumen/shared";
 import { Icon } from "./Icon";
 import { Button, Segmented, TextInput, Toggle, useToast } from "./ui";
 
@@ -890,7 +892,69 @@ function Account({ onSignIn, onSignedOut }: { onSignIn: () => void; onSignedOut:
       <p className="mt-2 max-w-[52ch] text-[12.5px] leading-relaxed text-muted">
         Your notes stay here after you sign out. They just stop syncing.
       </p>
+      <DeleteAccount onDeleted={onSignedOut} />
     </>
+  );
+}
+
+/** Deleting the account for good (the stores require it in the app). The password confirms it. */
+function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [keepNotes, setKeepNotes] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const remove = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await lumen.deleteAccount(password, { keepNotes });
+      toast("Your account is deleted", { icon: "trash" });
+      onDeleted();
+      // A cleared device starts fresh: reload so every view lets go of the old notes.
+      if (!keepNotes) window.location.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+
+  if (!open)
+    return (
+      <div className="mt-10">
+        <Button tone="danger" icon="trash" onClick={() => setOpen(true)}>
+          Delete account
+        </Button>
+      </div>
+    );
+  return (
+    <div className="mt-10 max-w-[520px] rounded-2xl bg-hover p-5">
+      <div className="mb-1 text-[15px] font-medium text-danger">Delete your account</div>
+      <p className="mb-4 text-[13px] leading-relaxed text-muted">
+        This deletes your account and everything Lumen&apos;s server keeps for it: every workspace you own with its pages and files, your sessions and AI links, friends,
+        notifications and dictionary. People you share with lose access to your workspaces. It can&apos;t be undone. To keep a copy of everything, use Backup &amp; import
+        first.
+      </p>
+      <TextInput type="password" autoComplete="current-password" placeholder="Your password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <div className="mt-4 flex items-center justify-between gap-4">
+        <div>
+          <div className="text-[13.5px]">Keep the notes on this computer</div>
+          <div className="text-[12px] text-muted">{keepNotes ? "They stay here, on this computer only." : "This computer starts fresh too."}</div>
+        </div>
+        <Toggle checked={keepNotes} onChange={setKeepNotes} label="Keep the notes on this computer" />
+      </div>
+      {error && <p className="mt-3 text-[12.5px] text-danger">{error}</p>}
+      <div className="mt-5 flex gap-2">
+        <Button tone="danger" icon="trash" disabled={busy || !password} onClick={remove}>
+          {busy ? "Deleting…" : "Delete my account"}
+        </Button>
+        <Button tone="soft" disabled={busy} onClick={() => (setOpen(false), setPassword(""), setError(undefined))}>
+          Cancel
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -1014,10 +1078,34 @@ function About() {
             {!lumen.sync ? "Off" : status?.lastSyncedAt ? `Last synced ${new Date(status.lastSyncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : status?.state ?? "Waiting"}
           </span>
         </Field>
-        <Field label="Icons" hint="Lucide (ISC license)">
-          <span />
-        </Field>
       </div>
+      <div className="mt-6 flex flex-wrap gap-2">
+        <Button tone="soft" icon="shield" onClick={() => void openUrl(PRIVACY_URL)}>
+          Privacy policy
+        </Button>
+        <Button tone="soft" icon="file-text" onClick={() => void openUrl(TERMS_URL)}>
+          Terms of use
+        </Button>
+      </div>
+      <div className="mt-8 mb-2 text-[11px] font-medium tracking-[0.14em] text-faint uppercase">Made with</div>
+      <p className="mb-3 max-w-[60ch] text-[12.5px] leading-relaxed text-muted">
+        Lumen is built on open-source work. Thank you to everyone behind it. Lumen&apos;s own source is at{" "}
+        <button className="text-accent hover:underline" onClick={() => void openUrl(SOURCE_URL)}>
+          github.com/Nifty-Studios
+        </button>
+        .
+      </p>
+      <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+        {OPEN_SOURCE.filter((n) => n.on !== "mobile").map((n) => (
+          <button key={n.name} onClick={() => void openUrl(n.url)} className="flex items-baseline justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-hover">
+            <span className="truncate">{n.name}</span>
+            <span className="flex-none text-faint">{n.license}</span>
+          </button>
+        ))}
+      </div>
+      <button onClick={() => void openUrl(WEATHER_CREDIT.url)} className="mt-3 px-2 text-left text-[12px] text-faint hover:text-muted">
+        {WEATHER_CREDIT.text}
+      </button>
     </>
   );
 }

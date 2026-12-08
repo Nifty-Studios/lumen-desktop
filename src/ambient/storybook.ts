@@ -25,7 +25,8 @@ export function playStory(el: HTMLElement | SVGElement, scene: SceneId, look: Sc
     case "princess":
       return hearts(el, '[data-actor="knight"]');
     case "knight":
-      burst(el, "note", 4);
+      // On a snow day he has put the harp down to stand guard: hearts, but no notes.
+      if (!look.snow) burst(el, "note", 4);
       return hearts(el, '[data-actor="princess"]');
     case "whelp":
       return burst(el, "zed", 3);

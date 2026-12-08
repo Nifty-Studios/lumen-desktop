@@ -19,6 +19,25 @@
   margin-left: max(0px, calc((100% - 760px - var(--scene-rail, 0px)) / 2));
   transition: margin-left 300ms ease;
 }
+/* Writing: the document's column moves over only for the part of the rail the inspector
+   doesn't already cover (--scene-beside is the inspector's width while it's open). */
+:root[data-scene] .scene-pad-writing {
+  padding-bottom: 84px;
+  margin-left: max(0px, calc((100% - 740px - max(0px, var(--scene-rail, 0px) - var(--scene-beside, 0px))) / 2));
+  transition: margin-left 300ms ease;
+}
+/* Room under the corkboard, outliner and overview for the ground. */
+:root[data-scene] .scene-room {
+  padding-bottom: 96px;
+}
+/* The inspector is see-through with a theme on, so the rail and the ground show behind it (its
+   fields keep their own fills); without one it keeps a soft fill. */
+.writing-inspector {
+  background: var(--hover);
+}
+:root[data-scene] .writing-inspector {
+  background: transparent;
+}
 :root[data-scene] .bn-block-content[data-content-type="bulletListItem"]::before,
 :root[data-scene] .bn-block-content[data-content-type="numberedListItem"]::before {
   color: var(--accent);
