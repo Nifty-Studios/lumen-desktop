@@ -1,6 +1,7 @@
 // The little stories a theme's characters play when they're poked (the Medieval theme): the
-// knight and the princess send each other hearts (and his harp a few notes); the baby dragon
-// puffs smoke; by the afternoon it has grown and flies a loop over the page, behind the writing,
+// knight and the princess send each other hearts (and his harp a few notes); dancing in a storm,
+// she twirls away from him along the mud and spins back into his arms; the baby dragon puffs
+// smoke; by the afternoon it has grown and flies a loop over the page, behind the writing,
 // roaring, then lands by the knight again (at golden hour, full grown, twice the size). The
 // dragon asleep on a dialog breathes out a "z".
 //
@@ -23,16 +24,73 @@ export function playStory(el: HTMLElement | SVGElement, scene: SceneId, look: Sc
       return false;
     }
     case "princess":
+      if (dancing(look)) return twirl(el);
       return hearts(el, '[data-actor="knight"]');
     case "knight":
-      // On a snow day he has put the harp down to stand guard, and in a storm to dance: hearts, but no notes.
-      if (!look.snow && !look.storm) burst(el, "note", 4);
+      // Dancing in the storm, a tap on either of them sends her twirling out and back.
+      if (dancing(look)) return twirl(el);
+      // On a snow day he has put the harp down to stand guard: hearts, but no notes.
+      if (!look.snow) burst(el, "note", 4);
       return hearts(el, '[data-actor="princess"]');
     case "whelp":
       return burst(el, "zed", 3);
     default:
       return false;
   }
+}
+
+/** The storm dance is on (the Medieval theme: a heavy storm while the characters are out). */
+const dancing = (look: SceneLook) => look.storm && !look.snow && ["morning", "afternoon", "golden"].includes(dayPart(look));
+
+let twirling = false;
+
+/**
+ * She lets go of his hand and twirls away from him along the mud, turning on the spot as she
+ * goes (her picture and its mirror image taking turns), stops at arm's length, and spins back into
+ * his arms. While she's out the pair hold the beat where he raises his hand and she twirls under
+ * it; the dance itself never stops underneath, so they are back in time with it (and the dragon)
+ * the moment she returns. Where she dances alone (the small corner) she spins on the spot.
+ */
+function twirl(el: HTMLElement | SVGElement): boolean {
+  if (twirling) return true;
+  const scene = el.closest(".scene");
+  const her = scene?.querySelector<HTMLElement>('div[data-actor="princess"]');
+  if (!her) return false;
+  const him = scene?.querySelector<HTMLElement>('div[data-actor="knight"]') ?? null;
+  twirling = true;
+  // Hold each of them on their last beat (his hand up, her twirl under it). Inline !important
+  // wins over the frames' own animation without stopping it.
+  const hold = (layer: HTMLElement | null) => {
+    const pics = layer ? [...layer.querySelectorAll<HTMLElement>(":scope > .lm-px-f4")] : [];
+    pics.forEach((pic, i) => pic.style.setProperty("opacity", i === pics.length - 1 ? "1" : "0", "important"));
+    return () => pics.forEach((pic) => pic.style.removeProperty("opacity"));
+  };
+  const releases = [hold(her), hold(him)];
+  // Out and back in whole pixels of the art (2 drawing units each), turning every step.
+  const px = 2 * unitScale(her);
+  const quiet = reduce();
+  const away = him && !quiet ? 24 : 0;
+  const turns = quiet ? 4 : 10;
+  const frames: Keyframe[] = [];
+  const step = (x: number, facing: 1 | -1, offset: number) => frames.push({ translate: `${Math.round(x * px)}px 0`, scale: `${facing} 1`, offset, easing: "steps(1, end)" });
+  for (let i = 0; i < turns; i++) step(Math.round((away * i) / turns), i % 2 ? -1 : 1, (0.4 * i) / turns);
+  step(away, 1, 0.4); // at arm's length, facing him
+  for (let i = 0; i < turns; i++) step(Math.round(away - (away * i) / turns), i % 2 ? 1 : -1, 0.6 + (0.4 * i) / turns);
+  frames.push({ translate: "0 0", scale: "1 1", offset: 1 });
+  const duration = quiet ? 1600 : 2600;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    for (const release of releases) release();
+    twirling = false;
+    // Back in his arms.
+    if (him?.isConnected && !quiet) burst(him, "heart", 3);
+  };
+  her.animate(frames, { duration }).onfinish = finish;
+  // If the drawing is redrawn while she's out, the old one never finishes: let go anyway.
+  window.setTimeout(finish, duration + 400);
+  return true;
 }
 
 /** Screen pixels per unit of the drawing `el` is in (the drawings and the flyer share units). */
