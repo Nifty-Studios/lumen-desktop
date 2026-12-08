@@ -392,6 +392,30 @@
   border-radius: inherit;
   pointer-events: none;
 }
+/* The view through the page (the Cyberpunk city): over the page's glass and under the words (the
+   sheet is a stacking context, and its glass, ::before, comes first at the same z-index). Drawn a
+   pixel to a pixel and anchored bottom right, where the rail stands. A tint of the page's own
+   paper over it, deepest behind the text column and thinning out toward the rail, keeps the words
+   easy to read. */
+.scene-view {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.scene-view::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--solid) 60%, transparent) 0,
+    color-mix(in srgb, var(--solid) 55%, transparent) calc(100% - var(--scene-rail, 0px) - 160px),
+    color-mix(in srgb, var(--solid) 18%, transparent) calc(100% - var(--scene-rail, 0px) + 40px),
+    color-mix(in srgb, var(--solid) 9%, transparent) 100%
+  );
+}
 .scene-floor {
   position: absolute;
   left: 0;
@@ -1136,18 +1160,28 @@
 .scene [data-actor] {
   transition: opacity 400ms ease;
 }
-/* The flyer is outside the drawing, so its wings get their frames here. */
-.kd-flyer .lm-px-f2 {
-  animation-name: lm-px-f2;
+/* The flyer and the runners are outside the drawing, so their pictures take turns here. */
+.kd-flyer .lm-px-f2,
+.kd-flyer .lm-px-f3,
+.kd-flyer .lm-px-f4 {
   animation-timing-function: step-end;
   animation-iteration-count: infinite;
+}
+.kd-flyer .lm-px-f2 {
+  animation-name: lm-px-f2;
+}
+.kd-flyer .lm-px-f3 {
+  animation-name: lm-px-f3;
+}
+.kd-flyer .lm-px-f4 {
+  animation-name: lm-px-f4;
 }
 /* Pixel characters hop when poked; they don't squash. */
 :root[data-scene="medieval"] .scene [data-poke].is-poked,
 :root[data-scene="cyberpunk"] .scene [data-poke].is-poked {
   animation: lm-px-hop 0.5s steps(1, end) 1;
 }
-/* The tower's ring is the city's light switch: it doesn't jump. */
+/* The neon on the wall is the city's light switch: it doesn't jump. */
 :root[data-scene="cyberpunk"] .scene [data-poke="light"].is-poked {
   animation: none;
 }

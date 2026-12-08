@@ -436,14 +436,14 @@
 
 /* ================= Cyberpunk: dark glass, neon and rain ================= */
 
-/* The page is a pane of dark glass: faint scan lines, a sign's pink glow from above and the ring's cyan from below. */
+/* The page is a pane of dark glass with the city behind it (the view, Scene.css): faint scan lines, a sign's pink glow from above, the stall's cyan from below. */
 :root[data-scene="cyberpunk"] .sheet::before {
   background-image:
     radial-gradient(80% 50% at 50% 0%, color-mix(in srgb, #ff3fa0 6%, transparent), transparent 70%),
     radial-gradient(60% 40% at 100% 100%, color-mix(in srgb, #2ee6f6 5%, transparent), transparent 70%),
     repeating-linear-gradient(180deg, transparent 0 3px, color-mix(in srgb, #000 6%, transparent) 3px 4px);
 }
-/* The sidebar is the tower: cyan at the crown, darker toward the street. */
+/* The sidebar is the brick wall: a little cyan from the neon at the top, darker toward the street. */
 :root[data-scene="cyberpunk"] aside.glass {
   background-image: linear-gradient(180deg, color-mix(in srgb, #2ee6f6 4%, transparent), transparent 30%, color-mix(in srgb, #000 18%, transparent));
 }

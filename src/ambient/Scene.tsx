@@ -2,8 +2,9 @@
 // silhouettes behind the glass, a piece hanging from the top, a band across the top of the
 // sidebar and a vignette at its foot, a tall piece up the right side of the page with the
 // ground along its bottom, and somebody sitting on top of each dialog. A theme can also fill
-// the whole sidebar (the Medieval tower, behind the sidebar's words) and draw its own rain and
-// snow over the window. They are redrawn only when the light, the weather, the day or the
+// the whole sidebar (the Medieval tower, behind the sidebar's words), draw its own rain and
+// snow over the window, and make the page itself a window on its world (the Cyberpunk city,
+// behind the words). They are redrawn only when the light, the weather, the day or the
 // accent really changes, so their little animations are not restarted every minute.
 // How the Medieval theme is made: shared/docs/medieval-theme.md.
 
@@ -27,7 +28,9 @@ import {
   scenePanel,
   scenePerch,
   sceneRail,
+  sceneHasView,
   sceneRailWidth,
+  sceneView,
   sceneWeather,
 } from "@lumen/shared/scenes";
 import { useAmbient } from "./AmbientProvider";
@@ -245,9 +248,23 @@ const COLUMN = 760;
 /** Its padding on each side. */
 const GUTTER = 64;
 
+/** The last few views through the page, so opening another page doesn't draw the city again. */
+const views = new Map<string, string>();
+function viewOf(scene: SceneId, look: SceneLook, key: string, at: { w: number; h: number; rail: number }): string {
+  const id = `${scene}|${key}|${at.w}x${at.h}|${at.rail}`;
+  let svg = views.get(id);
+  if (svg === undefined) {
+    svg = sceneView(scene, look, at.w, at.h, at.rail)?.svg ?? "";
+    views.set(id, svg);
+    if (views.size > 4) views.delete(views.keys().next().value!);
+  }
+  return svg;
+}
+
 /**
  * The page's share of the theme: the tall piece up its right side (when the window leaves
- * room beside the text) and the ground along its bottom. Goes inside the page sheet.
+ * room beside the text), the ground along its bottom and, for a theme that draws one, the view
+ * through the page behind the words. Goes inside the page sheet.
  */
 export function ScenePage({ rail = true }: { rail?: boolean }) {
   const { scene, look, key } = useLook();
@@ -279,12 +296,31 @@ export function ScenePage({ rail = true }: { rail?: boolean }) {
   const railSvg = useMemo(() => (scene && showRail ? sceneRail(scene, look, railHeight).svg : ""), [scene, key, look.sky.join(), railHeight, showRail]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const floorSvg = useMemo(() => (scene && size.w ? sceneFloor(scene, look, size.w).svg : ""), [scene, key, size.w]);
+  // The view through the page (a theme that draws one): a pixel to a pixel, a little larger than
+  // the page and anchored to its bottom right, where the rail stands, so the tower stays over the
+  // stall. It is the biggest drawing on screen, so it is redrawn only when the moment changes
+  // (not with the sky's drift through the minutes), and while the window is being resized it
+  // waits until the size settles (the old one stays anchored meanwhile).
+  const wanted = scene && size.w && sceneHasView(scene) ? { w: size.w + 20, h: size.h + 20, rail: showRail ? railWidth : 0 } : null;
+  const [settled, setSettled] = useState(wanted);
+  useEffect(() => {
+    if (!wanted) return;
+    const t = window.setTimeout(() => setSettled(wanted), 300);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted?.w, wanted?.h, wanted?.rail]);
+  const view = settled ?? wanted;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const viewSvg = useMemo(() => (scene && view ? viewOf(scene, look, key, view) : ""), [scene, key, view?.w, view?.h, view?.rail]);
   if (!scene) return null;
   return (
-    <div ref={ref} className="scene-page">
-      {floorSvg && <Art key={`${scene}-floor`} svg={floorSvg} className="scene scene-floor" style={{ height: SCENE_FLOOR_HEIGHT }} />}
-      {showRail && <Art key={`${scene}-rail`} svg={railSvg} className="scene scene-rail" style={{ width: railWidth }} />}
-    </div>
+    <>
+      {viewSvg && view && <Art key={`${scene}-view`} svg={viewSvg} className="scene scene-view" style={{ width: view.w, height: view.h }} />}
+      <div ref={ref} className="scene-page">
+        {floorSvg && <Art key={`${scene}-floor`} svg={floorSvg} className="scene scene-floor" style={{ height: SCENE_FLOOR_HEIGHT }} />}
+        {showRail && <Art key={`${scene}-rail`} svg={railSvg} className="scene scene-rail" style={{ width: railWidth }} />}
+      </div>
+    </>
   );
 }
 

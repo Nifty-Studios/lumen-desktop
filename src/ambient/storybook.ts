@@ -3,14 +3,16 @@
 // from him along the mud and spins back into his arms; the baby dragon puffs smoke; by the
 // afternoon it has grown and flies a loop over the page, behind the writing, roaring, then lands
 // by the knight again (at golden hour, full grown, twice the size). The dragon asleep on a dialog
-// breathes out a "z". Cyberpunk: the courier jumps on her hover-bike and takes it for a lap over
-// the page (boosting as she goes) and parks at the kerb again; the cook's pot puffs steam; the
-// robot cat purrs (or, asleep, breathes out a "z"); the drone rises on its rotors and settles.
+// breathes out a "z". Cyberpunk: tap the courier eating at the counter and a thief slips out of
+// the doorway and snatches her order box; she runs him down, they brawl in a cloud of dust, and
+// she carries it back while he sees stars. On or beside her hover-bike she takes it for a lap over the page (boosting as she
+// goes) and parks at the kerb again; the cook's pot puffs steam; the robot cat purrs (or, asleep,
+// breathes out a "z"); the drone rises on its rotors and settles.
 //
 // Everything here runs on the compositor (Web Animations on transforms and opacity) and moves in
 // steps, like the art, and leaves nothing behind: each flyer and burst removes itself when done.
 
-import { dayPart, sceneFlyer, sceneFlyerBox, type SceneId, type SceneLook } from "@lumen/shared/scenes";
+import { type ChasePiece, dayPart, sceneChase, sceneFlyer, sceneFlyerBox, type SceneId, type SceneLook } from "@lumen/shared/scenes";
 
 const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "calm";
 
@@ -39,9 +41,13 @@ export function playStory(el: HTMLElement | SVGElement, scene: SceneId, look: Sc
     // The city.
     case "courier":
     case "bike":
-      // She rides off for a lap over the page (only from the street beside the page).
+      // At the counter, a tap brings the thief; on or beside her bike, she rides off for a lap
+      // over the page (only from the street beside the page).
+      if (name === "courier" && snatch(el, scene, look)) return true;
       if (flight(el, scene, look, 1, ["courier", "bike"], 6500)) return true;
       return burst(el, "heart", 2);
+    case "bag":
+      return snatch(el, scene, look);
     case "cook":
       return burst(el, "smoke", 4);
     case "cat":
@@ -141,7 +147,7 @@ let flying = false;
  * `who` are the actors that leave the drawing while it's up (every copy of them).
  */
 function flight(sitter: HTMLElement | SVGElement, scene: SceneId, look: SceneLook, size: number, who: string[], duration: number): boolean {
-  if (flying) return true;
+  if (flying || snatching) return true;
   const art = sceneFlyer(scene, look);
   const box = sceneFlyerBox(scene);
   const sheet = sitter.closest(".scene-page")?.parentElement;
@@ -264,15 +270,192 @@ function smooth(pts: [number, number][], steps: number): [number, number][] {
   return out;
 }
 
+// ---- the bag snatch (the city) ----------------------------------------------------------------
+
+let snatching = false;
+
+/**
+ * Where a picture stands (its bottom middle, in the sheet's pixels), which way it faces, whether it
+ * shows. With `fade`, showing comes in over that many ms after the beat, and hiding goes out over
+ * that many ms before it, in three steps.
+ */
+interface Beat {
+  at: number;
+  x: number;
+  face?: 1 | -1;
+  show?: boolean;
+  fade?: number;
+}
+
+/**
+ * A thief slips out of the doorway beside the stall, creeps up and snatches the courier's order
+ * box from beside her stool, and bolts down the street; she jumps down and runs him down; they
+ * brawl in a cloud of dust; he's left on the sidewalk seeing stars while she holds her box up
+ * high and carries it back to her noodles, and he limps off. The pictures come from the theme
+ * (`sceneChase`, all facing left) at the street drawing's scale, and everything moves a pixel of
+ * the art at a time. Only while she's eating (her box is there); false otherwise.
+ */
+function snatch(el: HTMLElement | SVGElement, scene: SceneId, look: SceneLook): boolean {
+  if (snatching || flying) return true;
+  const drawing = el.closest(".scene");
+  const bag = drawing?.querySelector<HTMLElement>('div[data-actor="bag"]');
+  const her = drawing?.querySelector<HTMLElement>('div[data-actor="courier"]');
+  const door = drawing?.querySelector('[data-mark="door"]')?.getBoundingClientRect();
+  const sheet = el.closest(".scene-page")?.parentElement;
+  const art = sceneChase(scene, look);
+  if (!art || !bag || !her || !sheet) return false;
+  const home = sheet.getBoundingClientRect();
+  const b = bag.getBoundingClientRect();
+  const s = her.getBoundingClientRect();
+  if (!b.width || !s.width) return false;
+  snatching = true;
+
+  const k = unitScale(el); // screen pixels per unit of the street drawing
+  const px = 2 * k; // one pixel of the art
+  // Lifted layers are padded by 6 units all round (sprites.ts).
+  const ground = Math.round(b.bottom - 6 * k - home.top);
+  const bagX = b.left + b.width / 2 - home.left;
+  const seat = s.left + s.width / 2 - home.left;
+  const quiet = reduce();
+
+  const layer = document.createElement("div");
+  layer.className = "kd-flight is-front";
+  sheet.appendChild(layer);
+  const sprite = (piece: ChasePiece) => {
+    const a = art[piece];
+    const w = a.width * k;
+    const h = a.height * k;
+    const div = document.createElement("div");
+    div.className = "kd-flyer";
+    div.style.width = `${w}px`;
+    div.style.height = `${h}px`;
+    div.style.opacity = "0";
+    div.innerHTML = a.svg;
+    const svg = div.querySelector("svg")!;
+    svg.setAttribute("width", String(w));
+    svg.setAttribute("height", String(h));
+    div.style.transformOrigin = `${a.foot[0] * k}px ${a.foot[1] * k}px`;
+    layer.appendChild(div);
+    return { div, fx: a.foot[0] * k, fy: a.foot[1] * k };
+  };
+  type Sprite = ReturnType<typeof sprite>;
+  const at = (sp: Sprite, x: number, face: number) => `translate(${Math.round(x - sp.fx)}px, ${Math.round(ground - sp.fy)}px) scale(${face}, 1)`;
+  /** Plays a picture's beats: it walks from one beat's place to the next a pixel at a time, turns and shows or hides at a beat. */
+  const play = (sp: Sprite, beats: Beat[], total: number) => {
+    const moves: Keyframe[] = [];
+    const shows: Keyframe[] = [];
+    let face: 1 | -1 = beats[0]?.face ?? 1;
+    let show = false;
+    beats.forEach((beat, i) => {
+      const next = beats[i + 1];
+      const offset = Math.min(1, beat.at / total);
+      // Arrive facing the old way, then turn on the spot.
+      moves.push({ offset, transform: at(sp, beat.x, face), easing: "steps(1, end)" });
+      face = beat.face ?? face;
+      const steps = next ? Math.max(1, Math.round(Math.abs(next.x - beat.x) / px)) : 1;
+      moves.push({ offset, transform: at(sp, beat.x, face), easing: `steps(${steps}, end)` });
+      const was = show;
+      show = beat.show ?? show;
+      if (beat.fade && was !== show) {
+        const from = show ? beat.at : beat.at - beat.fade;
+        shows.push({ offset: Math.max(0, Math.min(1, from / total)), opacity: show ? 0 : 1, easing: "steps(3, end)" });
+        shows.push({ offset: Math.min(1, (from + beat.fade) / total), opacity: show ? 1 : 0, easing: "steps(1, end)" });
+      } else shows.push({ offset, opacity: show ? 1 : 0, easing: "steps(1, end)" });
+    });
+    sp.div.style.transform = String(moves[0]!.transform);
+    sp.div.animate(moves, { duration: total, fill: "both" });
+    sp.div.animate(shows, { duration: total, fill: "both" });
+  };
+
+  const sneak = sprite("sneak");
+  const flee = sprite("flee");
+  const run = sprite("run");
+  const chase = sprite("chase");
+  const brawl = sprite("brawl");
+  const down = sprite("down");
+  const cheer = sprite("cheer");
+  const carry = sprite("carry");
+  // Everything is put on the runners' own clock when she's tapped (animations, not timers: a
+  // window's timers can be held back while its animations run on, and the box would sit there
+  // while he runs off with it).
+  /** Takes pieces of the street out of the picture from `from` to `to` (ms). */
+  const hide = (els: Element[], from: number, to: number, total: number) => {
+    for (const e of els)
+      e.animate(
+        [
+          { opacity: 1, easing: "steps(1, end)" },
+          { opacity: 0, offset: from / total, easing: "steps(1, end)" },
+          { opacity: 1, offset: Math.min(1, to / total) },
+        ],
+        { duration: total },
+      );
+  };
+
+  let total: number;
+  if (quiet) {
+    // In calm motion: no chase. He's there by the box, takes it, a cloud, and it's back.
+    total = 2600;
+    const x = bagX + 10 * px;
+    play(sneak, [{ at: 0, x, show: true, fade: 240 }, { at: 700, x, show: false }], total);
+    play(flee, [{ at: 0, x }, { at: 700, x, show: true }, { at: 1000, x, show: false }], total);
+    play(brawl, [{ at: 0, x: x - 8 * px }, { at: 1000, x: x - 8 * px, show: true }, { at: 2200, x: x - 8 * px, show: false }], total);
+    hide([bag], 700, 2200, total);
+    hide([her], 1000, 2200, total);
+  } else {
+    const W = home.width;
+    const grabX = bagX + 9 * px; // where he stands to grab it (on its far side from her)
+    // He slips out of the doorway beside the stall (or, failing that, comes along the street).
+    const from = door?.width ? door.left + door.width / 2 - home.left : Math.min(W - 16 * px, grabX + 60 * px);
+    const caught = Math.max(30 * px, grabX - 140 * px); // where she catches him
+    const fight = caught + 7 * px;
+    const t1 = 300 + Math.round(((from - grabX) / px) * 18); // he's at the box
+    const t2 = t1 + 450; // he's got it and runs
+    const t3 = t2 + 1400; // she has caught him
+    const t4 = t3 + 1600; // the dust settles
+    const t5 = t4 + 800; // she sets off back with it
+    const t6 = t5 + Math.round(((seat - (caught + 15 * px)) / px) * 22); // she's back on her stool
+    const t7 = t4 + 2300; // he gets up and limps off
+    const t8 = t7 + 1300;
+    total = Math.max(t6, t8) + 200;
+    play(sneak, [{ at: 0, x: from, show: true, fade: 300 }, { at: 300, x: from }, { at: t1, x: grabX }, { at: t2 - 150, x: grabX, show: false }], total);
+    play(flee, [{ at: 0, x: grabX }, { at: t2 - 150, x: grabX, show: true }, { at: t2, x: grabX }, { at: t3, x: caught, show: false }], total);
+    play(chase, [{ at: 0, x: seat }, { at: t2 + 250, x: seat, show: true }, { at: t3, x: caught + 15 * px, show: false }], total);
+    play(brawl, [{ at: 0, x: fight }, { at: t3, x: fight, show: true }, { at: t4, x: fight, show: false }], total);
+    play(down, [{ at: 0, x: caught - 4 * px }, { at: t4, x: caught - 4 * px, show: true }, { at: t7, x: caught - 4 * px, show: false }], total);
+    play(run, [{ at: 0, x: caught - 4 * px }, { at: t7, x: caught - 4 * px, show: true }, { at: t8, x: caught - 114 * px, show: false, fade: 400 }], total);
+    play(cheer, [{ at: 0, x: caught + 15 * px, face: -1 }, { at: t4, x: caught + 15 * px, show: true }, { at: t5, x: caught + 15 * px, show: false }], total);
+    play(carry, [{ at: 0, x: caught + 15 * px, face: -1 }, { at: t5, x: caught + 15 * px, show: true }, { at: t6, x: seat, show: false }], total);
+    // The cloud shakes a pixel each way as they fight.
+    brawl.div.animate([{ translate: "0 0" }, { translate: `${-px}px 0` }, { translate: `${px}px ${-px}px` }, { translate: `0 ${px}px` }, { translate: "0 0" }], { duration: 240, iterations: Math.ceil((t4 - t3) / 240), delay: t3, easing: "steps(4)" });
+    hide([bag], t2 - 150, t6, total);
+    hide([her], t2 + 250, t6, total);
+    exclaim(her, t2 - 100);
+    burst(brawl.div, "smoke", 5, t3 + 80);
+    burst(cheer.div, "heart", 3, t4 + 200);
+  }
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: "forwards", easing: "steps(3)" }).onfinish = () => layer.remove();
+    snatching = false;
+  };
+  window.setTimeout(finish, total + 100);
+  return true;
+}
+
 // ---- bursts: pixel hearts, notes, smoke, sleep ---------------------------------------------
 
+// "o" is a dark outline, so a glyph reads over a busy drawing.
 const GLYPHS = {
+  alert: ["oooo", "o##o", "o##o", "o##o", "o##o", "o##o", "oooo", "o##o", "o##o", "oooo"],
   heart: [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."],
   note: ["..##.", "..#.#", "..#..", "..#..", "###..", "###..", ".#..."],
   smoke: [".###.", "#####", "#####", ".###."],
   zed: ["####", "..#.", ".#..", "####"],
 };
 const COLORS: Record<keyof typeof GLYPHS, string[]> = {
+  alert: ["#ff4458"],
   heart: ["#e0342e", "#ff6a7a", "#ff9fb0"],
   note: ["#fff2b0", "#f5d466", "#eef4f8"],
   smoke: ["#7e7884", "#a8a2ae"],
@@ -286,8 +469,15 @@ function pixelArt(kind: keyof typeof GLYPHS, color: string): { svg: string; w: n
   const w = Math.max(...rows.map((r) => r.length));
   const h = rows.length;
   let d = "";
-  rows.forEach((row, y) => [...row].forEach((ch, x) => ch === "#" && (d += `M${x} ${y}h1v1h-1z`)));
-  return { svg: `<svg viewBox="0 0 ${w} ${h}" width="${w * DOT}" height="${h * DOT}" shape-rendering="crispEdges"><path d="${d}" fill="${color}"/></svg>`, w: w * DOT, h: h * DOT };
+  let o = "";
+  rows.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (ch === "#") d += `M${x} ${y}h1v1h-1z`;
+      else if (ch === "o") o += `M${x} ${y}h1v1h-1z`;
+    }),
+  );
+  const edge = o ? `<path d="${o}" fill="#140c1e"/>` : "";
+  return { svg: `<svg viewBox="0 0 ${w} ${h}" width="${w * DOT}" height="${h * DOT}" shape-rendering="crispEdges">${edge}<path d="${d}" fill="${color}"/></svg>`, w: w * DOT, h: h * DOT };
 }
 
 function spawn(kind: keyof typeof GLYPHS, x: number, y: number) {
@@ -305,6 +495,25 @@ const centerOf = (el: Element) => {
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height * 0.35 };
 };
+
+/** A "!" pops up over someone's head (after `wait` ms) and holds a moment. */
+function exclaim(over: Element, wait = 0) {
+  const r = over.getBoundingClientRect();
+  const { el, w, h } = spawn("alert", 0, 0);
+  const x = Math.round(r.left + r.width / 2 - w / 2);
+  const y = Math.round(r.top - h + 4);
+  const at = (dy: number) => `translate(${x}px, ${y + dy}px)`;
+  el.animate(
+    [
+      { transform: at(8), opacity: 0, easing: "steps(2, end)" },
+      { transform: at(-4), opacity: 1, offset: 0.1, easing: "steps(1, end)" },
+      { transform: at(0), opacity: 1, offset: 0.16, easing: "steps(1, end)" },
+      { transform: at(0), opacity: 1, offset: 0.88, easing: "steps(1, end)" },
+      { transform: at(0), opacity: 0 },
+    ],
+    { duration: 1200, delay: wait, fill: "both" },
+  ).onfinish = () => el.remove();
+}
 
 /** Hearts float from one sweetheart to the other (or just up, if the other isn't on screen). */
 function hearts(from: Element, toSelector: string): boolean {
@@ -328,7 +537,8 @@ function hearts(from: Element, toSelector: string): boolean {
   return false; // and they still give their little hop
 }
 
-function burst(from: Element, kind: keyof typeof GLYPHS, count: number): boolean {
+/** Pixel glyphs puff out of `from` (after `wait` ms, from where it stands now). */
+function burst(from: Element, kind: keyof typeof GLYPHS, count: number, wait = 0): boolean {
   const { x, y } = centerOf(from);
   for (let i = 0; i < count; i++) {
     const { el, w, h } = spawn(kind, x, y);
@@ -342,7 +552,7 @@ function burst(from: Element, kind: keyof typeof GLYPHS, count: number): boolean
         { transform: at(0.75), opacity: 1, offset: 0.7 },
         { transform: at(1), opacity: 0 },
       ],
-      { duration: 1400 + Math.random() * 600, delay: i * (kind === "zed" ? 380 : 90), easing: "steps(10)", fill: "both" },
+      { duration: 1400 + Math.random() * 600, delay: wait + i * (kind === "zed" ? 380 : 90), easing: "steps(10)", fill: "both" },
     ).onfinish = () => el.remove();
   }
   return false;
