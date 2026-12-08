@@ -801,7 +801,8 @@
 .scene .lm-px-ember,
 .scene .lm-px-smoke,
 .scene .lm-px-song,
-.scene .lm-px-zzz {
+.scene .lm-px-zzz,
+.scene .lm-px-drip {
   animation-name: lm-px-rise;
   animation-timing-function: steps(var(--n, 12));
 }
@@ -1006,6 +1007,62 @@
     translate: var(--dx, 0px) var(--dy);
   }
 }
+/* The city: beacons flash now and then; a tired sign stutters; passers-by walk the street, fading in at one end and out at the other. */
+.scene .lm-px-beacon {
+  animation-name: lm-px-beacon;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-beacon {
+  0%,
+  9% {
+    opacity: 1;
+  }
+  10%,
+  100% {
+    opacity: 0;
+  }
+}
+.scene .lm-px-buzz {
+  animation-name: lm-px-buzz;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-buzz {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  71% {
+    opacity: 0.2;
+  }
+  73% {
+    opacity: 1;
+  }
+  76% {
+    opacity: 0.1;
+  }
+  79%,
+  100% {
+    opacity: 1;
+  }
+}
+.scene .lm-px-walk {
+  animation-name: lm-px-walk;
+  animation-timing-function: steps(var(--n, 60));
+}
+@keyframes lm-px-walk {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  3%,
+  95% {
+    opacity: 1;
+  }
+  to {
+    translate: var(--dx) 0;
+    opacity: 0;
+  }
+}
 /* Calm: the pictures hold still on their first frame, and nothing drifts or crosses. */
 [data-motion="calm"] .scene .lm-px-f2,
 [data-motion="calm"] .scene .lm-px-f3,
@@ -1013,7 +1070,9 @@
 [data-motion="calm"] .scene .lm-px-nudge,
 [data-motion="calm"] .scene .lm-px-wink,
 [data-motion="calm"] .scene .lm-px-flicker,
-[data-motion="calm"] .scene .lm-px-pour {
+[data-motion="calm"] .scene .lm-px-pour,
+[data-motion="calm"] .scene .lm-px-beacon,
+[data-motion="calm"] .scene .lm-px-buzz {
   animation-play-state: paused;
 }
 [data-motion="calm"] .scene .lm-px-wander,
@@ -1027,7 +1086,9 @@
 [data-motion="calm"] .scene .lm-px-song,
 [data-motion="calm"] .scene .lm-px-zzz,
 [data-motion="calm"] .scene .lm-px-leaf,
-[data-motion="calm"] .scene .lm-px-fly {
+[data-motion="calm"] .scene .lm-px-fly,
+[data-motion="calm"] .scene .lm-px-drip,
+[data-motion="calm"] .scene .lm-px-walk {
   animation: none;
   opacity: 0;
 }
@@ -1082,8 +1143,13 @@
   animation-iteration-count: infinite;
 }
 /* Pixel characters hop when poked; they don't squash. */
-:root[data-scene="medieval"] .scene [data-poke].is-poked {
+:root[data-scene="medieval"] .scene [data-poke].is-poked,
+:root[data-scene="cyberpunk"] .scene [data-poke].is-poked {
   animation: lm-px-hop 0.5s steps(1, end) 1;
+}
+/* The tower's ring is the city's light switch: it doesn't jump. */
+:root[data-scene="cyberpunk"] .scene [data-poke="light"].is-poked {
+  animation: none;
 }
 @keyframes lm-px-hop {
   0% {

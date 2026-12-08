@@ -1,14 +1,16 @@
-// The little stories a theme's characters play when they're poked (the Medieval theme): the
-// knight and the princess send each other hearts (and his harp a few notes); dancing in a storm,
-// she twirls away from him along the mud and spins back into his arms; the baby dragon puffs
-// smoke; by the afternoon it has grown and flies a loop over the page, behind the writing,
-// roaring, then lands by the knight again (at golden hour, full grown, twice the size). The
-// dragon asleep on a dialog breathes out a "z".
+// The little stories a theme's characters play when they're poked. Medieval: the knight and the
+// princess send each other hearts (and his harp a few notes); dancing in a storm, she twirls away
+// from him along the mud and spins back into his arms; the baby dragon puffs smoke; by the
+// afternoon it has grown and flies a loop over the page, behind the writing, roaring, then lands
+// by the knight again (at golden hour, full grown, twice the size). The dragon asleep on a dialog
+// breathes out a "z". Cyberpunk: the courier jumps on her hover-bike and takes it for a lap over
+// the page (boosting as she goes) and parks at the kerb again; the cook's pot puffs steam; the
+// robot cat purrs (or, asleep, breathes out a "z"); the drone rises on its rotors and settles.
 //
 // Everything here runs on the compositor (Web Animations on transforms and opacity) and moves in
 // steps, like the art, and leaves nothing behind: each flyer and burst removes itself when done.
 
-import { dayPart, sceneFlyer, SCENE_FLYER, type SceneId, type SceneLook } from "@lumen/shared/scenes";
+import { dayPart, sceneFlyer, sceneFlyerBox, type SceneId, type SceneLook } from "@lumen/shared/scenes";
 
 const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "calm";
 
@@ -19,7 +21,7 @@ export function playStory(el: HTMLElement | SVGElement, scene: SceneId, look: Sc
     case "dragon": {
       // Grown by the afternoon, it can fly (full grown by golden hour); the baby can only manage smoke.
       const part = dayPart(look);
-      if ((part === "afternoon" || part === "golden") && dragonFlight(el, scene, look, part === "golden" ? 2 : 1)) return true;
+      if ((part === "afternoon" || part === "golden") && flight(el, scene, look, part === "golden" ? 2 : 1, ["dragon"], 9000)) return true;
       burst(el, "smoke", 5);
       return false;
     }
@@ -34,9 +36,37 @@ export function playStory(el: HTMLElement | SVGElement, scene: SceneId, look: Sc
       return hearts(el, '[data-actor="princess"]');
     case "whelp":
       return burst(el, "zed", 3);
+    // The city.
+    case "courier":
+    case "bike":
+      // She rides off for a lap over the page (only from the street beside the page).
+      if (flight(el, scene, look, 1, ["courier", "bike"], 6500)) return true;
+      return burst(el, "heart", 2);
+    case "cook":
+      return burst(el, "smoke", 4);
+    case "cat":
+      return dayPart(look) === "midnight" ? burst(el, "zed", 3) : burst(el, "heart", 2);
+    case "drone":
+      return rise(el);
     default:
       return false;
   }
+}
+
+/** The drone climbs on its rotors a pixel at a time, hangs there, and settles back. */
+function rise(el: HTMLElement | SVGElement): boolean {
+  const px = 2 * unitScale(el);
+  const quiet = reduce();
+  const up = quiet ? 6 : 26;
+  const steps = quiet ? 3 : 13;
+  const frames: Keyframe[] = [];
+  const at = (h: number, offset: number) => frames.push({ translate: `0 ${-Math.round(h) * px}px`, offset, easing: "steps(1, end)" });
+  for (let i = 0; i <= steps; i++) at((up * i) / steps, (0.35 * i) / steps);
+  at(up, 0.62);
+  for (let i = 1; i < steps; i++) at(up - (up * i) / steps, 0.62 + (0.38 * i) / steps);
+  frames.push({ translate: "0 0", offset: 1 });
+  el.animate(frames, { duration: quiet ? 1200 : 2600 });
+  return true;
 }
 
 /** The storm dance is on (the Medieval theme: a heavy storm while the characters are out). */
@@ -102,14 +132,18 @@ function unitScale(el: Element): number {
   return svg.getBoundingClientRect().width / vb.width;
 }
 
-// ---- the dragon ---------------------------------------------------------------------------
+// ---- the flight over the page (the dragon, the courier) -------------------------------------
 
 let flying = false;
 
-/** `size` scales the flyer to the dragon sitting there (whole numbers keep its pixels square). */
-function dragonFlight(sitter: HTMLElement | SVGElement, scene: SceneId, look: SceneLook, size = 1): boolean {
+/**
+ * `size` scales the flyer to the one sitting there (whole numbers keep its pixels square);
+ * `who` are the actors that leave the drawing while it's up (every copy of them).
+ */
+function flight(sitter: HTMLElement | SVGElement, scene: SceneId, look: SceneLook, size: number, who: string[], duration: number): boolean {
   if (flying) return true;
   const art = sceneFlyer(scene, look);
+  const box = sceneFlyerBox(scene);
   const sheet = sitter.closest(".scene-page")?.parentElement;
   if (!art || !sheet) return false;
   const home = sheet.getBoundingClientRect();
@@ -118,8 +152,8 @@ function dragonFlight(sitter: HTMLElement | SVGElement, scene: SceneId, look: Sc
   flying = true;
 
   const k = unitScale(sitter) * size;
-  const w = SCENE_FLYER.width * k;
-  const h = SCENE_FLYER.height * k;
+  const w = box.width * k;
+  const h = box.height * k;
   const layer = document.createElement("div");
   layer.className = "kd-flight is-front";
   const flyer = document.createElement("div");
@@ -133,9 +167,9 @@ function dragonFlight(sitter: HTMLElement | SVGElement, scene: SceneId, look: Sc
   layer.appendChild(flyer);
   sheet.appendChild(layer);
 
-  // Positions are for the dragon's chest, in the sheet's pixels; the flyer's box is placed around it.
-  const cx = SCENE_FLYER.x * k;
-  const cy = SCENE_FLYER.y * k;
+  // Positions are for the dragon's chest (her seat), in the sheet's pixels; the flyer's box is placed around it.
+  const cx = box.x * k;
+  const cy = box.y * k;
   const W = home.width;
   const H = home.height;
   const start: [number, number] = [sitting.left - home.left + sitting.width * 0.5, sitting.top - home.top + sitting.height * 0.45];
@@ -169,12 +203,12 @@ function dragonFlight(sitter: HTMLElement | SVGElement, scene: SceneId, look: Sc
     const tilt = Math.round(Math.max(-16, Math.min(16, (dy / Math.max(8, Math.abs(dx))) * 14)) / 8) * 8;
     return { transform: `translate(${Math.round(x - cx)}px, ${Math.round(y - cy)}px) scale(${facing}, 1) rotate(${tilt}deg)` };
   });
-  const duration = quiet ? 3600 : 9000;
-  const lift = 1300; // roaring by the knight before it takes off
+  const time = quiet ? 3600 : duration;
+  const lift = 1300; // roaring (revving) before it takes off
   flyer.style.transformOrigin = `${cx}px ${cy}px`;
   flyer.style.transform = String(frames[0]!.transform);
   // Every copy of it in the drawing leaves its spot while it's up.
-  const sitters = [...(sitter.closest(".scene")?.querySelectorAll<HTMLElement | SVGElement>('[data-actor="dragon"]') ?? [])];
+  const sitters = [...(sitter.closest(".scene")?.querySelectorAll<HTMLElement | SVGElement>(who.map((name) => `[data-actor="${name}"]`).join(",")) ?? [])];
   if (!sitters.includes(sitter)) sitters.push(sitter);
   for (const el of sitters) el.classList.add("kd-away");
   // A roar: the flyer shakes a pixel each way and breathes fire.
@@ -191,16 +225,16 @@ function dragonFlight(sitter: HTMLElement | SVGElement, scene: SceneId, look: Sc
   );
   window.setTimeout(() => {
     flyer.classList.remove("is-roaring");
-    const fly = flyer.animate(frames, { duration, easing: "linear", fill: "forwards" });
+    const fly = flyer.animate(frames, { duration: time, easing: "linear", fill: "forwards" });
     // Behind the writing once it's clear of the knight, in front again to land.
-    window.setTimeout(() => layer.classList.remove("is-front"), duration * 0.12);
-    window.setTimeout(() => layer.classList.add("is-front"), duration * 0.86);
+    window.setTimeout(() => layer.classList.remove("is-front"), time * 0.12);
+    window.setTimeout(() => layer.classList.add("is-front"), time * 0.86);
     // A second roar high over the page.
     if (!quiet)
       window.setTimeout(() => {
         flyer.classList.add("is-roaring");
         window.setTimeout(() => flyer.classList.remove("is-roaring"), 900);
-      }, duration * 0.32);
+      }, time * 0.32);
     fly.onfinish = () => {
       for (const el of sitters) el.classList.remove("kd-away");
       layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards", easing: "steps(3)" }).onfinish = () => {
