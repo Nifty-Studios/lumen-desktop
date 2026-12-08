@@ -58,10 +58,10 @@
     repeating-linear-gradient(91deg, color-mix(in srgb, var(--text) 3.5%, transparent) 0 1px, transparent 1px 7px, color-mix(in srgb, var(--text) 2%, transparent) 7px 9px, transparent 9px 17px),
     linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--accent) 13%, transparent));
 }
-/* The open page is an index tab. */
+/* The open page is an index tab: deeper color where it's tucked in, lifted off the page. */
 :root[data-scene="workstation"] aside .bg-active {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 13%, transparent) 46%);
+  box-shadow: 0 6px 14px -10px var(--shadow);
   border-radius: 4px 12px 12px 4px;
 }
 /* Buttons you can press. */
@@ -103,11 +103,16 @@
 }
 :root[data-scene="workstation"] .bn-block-content[data-content-type="codeBlock"] {
   background: color-mix(in srgb, var(--text) 7%, transparent);
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent 56px);
   border-radius: 6px;
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
 }
+/* A quote is a card pinned to the desk, not a ruled line. */
 :root[data-scene="workstation"] .bn-block-content[data-content-type="quote"] blockquote {
-  border-left: 3px solid var(--accent);
+  border-left: none;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: 4px 12px 12px 4px;
+  padding: 6px 14px;
+  box-shadow: 0 8px 16px -14px var(--shadow);
 }
 
 /* ================= Forest: moss, bark, light through leaves ================= */
@@ -212,9 +217,7 @@
 /* Cut corners, and everything chosen lights up. */
 :root[data-scene="restaurant"] aside .bg-active {
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), transparent);
-  box-shadow:
-    inset 2px 0 0 var(--accent),
-    -8px 0 18px -8px var(--accent);
+  box-shadow: -8px 0 18px -8px var(--accent);
   border-radius: 3px 12px 3px 12px;
   text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 70%, transparent);
 }
@@ -251,9 +254,7 @@
 :root[data-scene="restaurant"] .lumen-callout {
   border-radius: 4px 16px 4px 16px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, transparent), color-mix(in srgb, #5ef2ff 7%, transparent));
-  box-shadow:
-    inset 2px 0 0 var(--accent),
-    -10px 0 22px -12px var(--accent);
+  box-shadow: -10px 0 22px -12px var(--accent);
 }
 /* Code is a terminal on the wall. */
 :root[data-scene="restaurant"] .bn-block-content[data-content-type="codeBlock"] {
@@ -263,7 +264,10 @@
   box-shadow: 0 0 24px -12px #5ef2ff;
 }
 :root[data-scene="restaurant"] .bn-block-content[data-content-type="quote"] blockquote {
-  border-left: 2px solid #5ef2ff;
+  border-left: none;
+  background: linear-gradient(90deg, color-mix(in srgb, #5ef2ff 13%, transparent), transparent 70%);
+  border-radius: 3px 12px 3px 12px;
+  padding: 6px 14px;
   box-shadow: -8px 0 16px -10px #5ef2ff;
 }
 :root[data-scene="restaurant"] .bn-block-content[data-content-type="divider"] hr {
@@ -286,7 +290,7 @@
 }
 :root[data-scene="workstation"] nav.rail .bg-accent-soft {
   border-radius: 6px;
-  box-shadow: inset 0 -3px 0 var(--accent);
+  box-shadow: 0 8px 16px -10px var(--accent);
 }
 :root[data-scene="workstation"] .home-card {
   border-radius: 8px;
