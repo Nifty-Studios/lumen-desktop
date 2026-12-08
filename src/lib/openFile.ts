@@ -4,6 +4,9 @@
 // into blocks (headings, lists, tables, images, bold/italic, links), and the page is shown as
 // paper so it feels like the document. The original .docx is kept with the page.
 //
+// An ePub book becomes a page the same way: its chapters in reading order (from the package's
+// spine), pictures embedded, shown as paper; the original .epub is kept with the page.
+//
 // A PDF becomes a page that shows the PDF itself (format.pdf); marks and text edits are kept as
 // data on the page and drawn into a new PDF when it's saved (see sections/pdf).
 
@@ -14,7 +17,7 @@ import { uuidv7, richText } from "@lumen/shared";
 import type { Space } from "@lumen/shared/schema/client";
 import { lumen } from "../db/client";
 
-export const OPEN_ACCEPT = ".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const OPEN_ACCEPT = ".docx,.pdf,.epub,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 const MAX_IMAGE_SIDE = 1800;
 
@@ -83,6 +86,107 @@ export async function openDocx(space: Space, parentId: string | null, file: { na
   return id;
 }
 
+// ---- ePub ----------------------------------------------------------------------------------
+
+const IMAGE_TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
+
+function toBase64(bytes: Uint8Array) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+
+/** A path inside the book, from a link written relative to `from` (a file in the book). */
+const resolveIn = (from: string, href: string) => decodeURIComponent(new URL(href, `https://book/${from}`).pathname.slice(1));
+
+/** An ePub book's chapters as editor blocks, with its title and author. */
+export async function epubToBlocks(bytes: Uint8Array): Promise<{ title: string; author: string; blocks: EditorBlock[] }> {
+  const { unzipSync, strFromU8 } = await import("fflate");
+  const files = unzipSync(bytes);
+  const read = (path: string) => (files[path] ? strFromU8(files[path]!) : null);
+  const parse = (text: string, type: DOMParserSupportedType) => new DOMParser().parseFromString(text, type);
+
+  const container = read("META-INF/container.xml");
+  const opfPath = container && parse(container, "application/xml").querySelector("rootfile")?.getAttribute("full-path");
+  const opfText = opfPath && read(opfPath);
+  if (!opfPath || !opfText) throw new Error("This ePub has no table of contents Lumen can read.");
+  const opf = parse(opfText, "application/xml");
+  const meta = (name: string) => opf.getElementsByTagNameNS("*", name)[0]?.textContent?.trim() ?? "";
+
+  const manifest = new Map<string, { path: string; type: string }>();
+  for (const item of Array.from(opf.getElementsByTagNameNS("*", "item")))
+    manifest.set(item.getAttribute("id") ?? "", { path: resolveIn(opfPath, item.getAttribute("href") ?? ""), type: item.getAttribute("media-type") ?? "" });
+  const chapters = Array.from(opf.getElementsByTagNameNS("*", "itemref"))
+    .map((ref) => manifest.get(ref.getAttribute("idref") ?? ""))
+    .filter((c): c is { path: string; type: string } => !!c && /html/.test(c.type));
+
+  const images = new Map<string, Promise<string>>();
+  const image = (path: string) => {
+    let src = images.get(path);
+    if (!src) {
+      const data = files[path];
+      const type = IMAGE_TYPES[path.split(".").pop()?.toLowerCase() ?? ""] ?? "image/jpeg";
+      src = data ? shrinkImage(type, toBase64(data)) : Promise.resolve("");
+      images.set(path, src);
+    }
+    return src;
+  };
+
+  const parts: string[] = [];
+  for (const chapter of chapters) {
+    const text = read(chapter.path);
+    if (!text) continue;
+    let doc = parse(text, "application/xhtml+xml");
+    if (doc.querySelector("parsererror")) doc = parse(text, "text/html");
+    const body = doc.body ?? doc.getElementsByTagName("body")[0];
+    if (!body) continue;
+    body.querySelectorAll("script, style, link, nav[*|type='toc']").forEach((n) => n.remove());
+    // Cover pages often draw their picture as <svg><image href>: make it a plain <img>.
+    for (const svg of Array.from(body.querySelectorAll("svg"))) {
+      const href = svg.querySelector("image")?.getAttribute("href") ?? svg.querySelector("image")?.getAttributeNS("http://www.w3.org/1999/xlink", "href");
+      if (!href) continue;
+      const img = doc.createElement("img");
+      img.setAttribute("src", href);
+      svg.replaceWith(img);
+    }
+    for (const img of Array.from(body.querySelectorAll("img"))) {
+      const src = img.getAttribute("src");
+      if (!src || src.startsWith("data:")) continue;
+      const data = await image(resolveIn(chapter.path, src));
+      if (data) img.setAttribute("src", data);
+      else img.remove();
+    }
+    // Links between chapters can't be followed inside one page.
+    for (const a of Array.from(body.querySelectorAll("a[href]"))) if (!/^https?:/.test(a.getAttribute("href") ?? "")) a.removeAttribute("href");
+    parts.push(body.innerHTML);
+  }
+  if (!parts.length) throw new Error("This ePub has no chapters Lumen can read.");
+
+  const editor = BlockNoteEditor.create({ schema: lumenSchema });
+  const blocks = await editor.tryParseHTMLToBlocks(parts.join("\n"));
+  return { title: meta("title"), author: meta("creator"), blocks: withIds(blocks as PartialBlock[]) };
+}
+
+/** Opens an .epub as a new page (in page view, on paper) and keeps the original. Returns the page id. */
+export async function openEpub(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }): Promise<string> {
+  const { title, author, blocks } = await epubToBlocks(file.bytes);
+  const id = await newPage(space, parentId, title || baseName(file.name), {
+    layout: { ...DEFAULT_LAYOUT, showTitle: false },
+    reading: "paper",
+    book: { author },
+    icon: { type: "icon", name: "book-open", color: "purple" },
+  });
+  const session = await lumen.openPage(id);
+  try {
+    await session.save(blocks);
+  } finally {
+    session.close();
+  }
+  const ref = await lumen.files.add({ spaceId: space.id, blockId: id, name: file.name, type: "application/epub+zip", data: file.bytes });
+  await lumen.store.write([{ table: "block", id, changes: [{ path: ["format", "source"], value: { ...ref } }] }]);
+  return id;
+}
+
 /** Opens a PDF as a new page that shows it. Returns the page id. */
 export async function openPdf(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }): Promise<string> {
   const id = await newPage(space, parentId, baseName(file.name), { icon: { type: "icon", name: "file-text", color: "red" } });
@@ -95,6 +199,7 @@ export async function openPdf(space: Space, parentId: string | null, file: { nam
 export async function openFile(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }): Promise<string> {
   if (/\.pdf$/i.test(file.name)) return openPdf(space, parentId, file);
   if (/\.docx$/i.test(file.name)) return openDocx(space, parentId, file);
+  if (/\.epub$/i.test(file.name)) return openEpub(space, parentId, file);
   if (/\.doc$/i.test(file.name)) throw new Error("Old .doc files can't be opened. Save it as .docx in Word first.");
-  throw new Error("Lumen opens Word (.docx) and PDF files.");
+  throw new Error("Lumen opens Word (.docx), PDF and ePub files.");
 }

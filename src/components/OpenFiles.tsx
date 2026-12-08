@@ -77,11 +77,11 @@ export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: 
         className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-muted transition-colors hover:bg-hover hover:text-fg"
       >
         <Icon name={busy ? "loader-circle" : "folder-open"} size={16} className={busy ? "animate-spin" : ""} />
-        <span className="flex-1">{busy ?? "Open Word or PDF…"}</span>
+        <span className="flex-1">{busy ?? "Open Word, PDF or ePub…"}</span>
       </button>
       {anchor && (
         <Popover anchor={anchor} onClose={() => setAnchor(null)} width={260}>
-          <MenuItem icon="folder-open" label="Open a Word or PDF file" onClick={() => void open()} />
+          <MenuItem icon="folder-open" label="Open a Word, PDF or ePub file" onClick={() => void open()} />
           <MenuItem icon="file-output" label="Convert PDF to Word" onClick={() => void pdfToWord()} />
           <MenuItem icon="file-output" label="Convert Word to PDF" onClick={() => void wordToPdf()} />
         </Popover>

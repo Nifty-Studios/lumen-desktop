@@ -19,6 +19,7 @@ import { saveBytes } from "../../lib/files";
 import { exportPage } from "../../lib/pageExport";
 import { buildPdf, formFields, HIGHLIGHTS, openPdfDoc, pageText, pdfToMarkdown, type FormField, type Mark, type PageOps, type PdfMode, type TextItem } from "../../lib/pdf";
 import { fileName } from "../../lib/render";
+import { PICTURE_NOTE, pagePictures, readingOf, recolor, useInk, type PictureKind } from "../../lib/reading";
 
 type Tool = "select" | "highlight" | "note" | "text" | "draw";
 type PdfRef = { id: string; name: string; type: string; size: number; mode?: PdfMode };
@@ -53,6 +54,9 @@ export function PdfView({ page, readOnly, onOpen }: { page: Block; readOnly: boo
   const ops = (page.properties.pdf_pages as unknown as PageOps | undefined) ?? undefined;
   const fields = (page.properties.pdf_fields as unknown as Record<string, string | boolean> | undefined) ?? {};
   const timer = useRef<number>(undefined);
+  // On the theme, pages are recolored in "Mark up" only: "Edit text" covers words with paper.
+  const themed = readingOf(page.format as Record<string, unknown>) === "theme" && mode === "view";
+  const ink = useInk();
 
   // Another device's marks arrive with the page.
   useEffect(() => setMarks((page.properties.pdf_marks as unknown as Mark[] | undefined) ?? []), [page.properties.pdf_marks]);
@@ -199,6 +203,8 @@ export function PdfView({ page, readOnly, onOpen }: { page: Block; readOnly: boo
                 mode={mode}
                 tool={readOnly ? "select" : tool}
                 color={color}
+                themed={themed}
+                inkColor={ink}
                 readOnly={readOnly}
                 selected={selected}
                 onSelect={setSelected}
@@ -228,6 +234,9 @@ interface PageProps {
   mode: PdfMode;
   tool: Tool;
   color: string;
+  /** Show the page on the theme instead of paper (pages with pictures still ask first). */
+  themed: boolean;
+  inkColor: [number, number, number];
   readOnly: boolean;
   selected: string | undefined;
   onSelect: (id: string | undefined) => void;
@@ -236,7 +245,7 @@ interface PageProps {
   onRemove: (id: string) => void;
 }
 
-function PdfPage({ doc, index, position, rotation, zoom, marks, mode, tool, color, readOnly, selected, onSelect, onAdd, onUpdate, onRemove }: PageProps) {
+function PdfPage({ doc, index, position, rotation, zoom, marks, mode, tool, color, themed, inkColor, readOnly, selected, onSelect, onAdd, onUpdate, onRemove }: PageProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number }>();
@@ -244,6 +253,22 @@ function PdfPage({ doc, index, position, rotation, zoom, marks, mode, tool, colo
   const [drag, setDrag] = useState<{ x: number; y: number; x2: number; y2: number } | null>(null);
   const [ink, setInk] = useState<[number, number][] | null>(null);
   const visible = useVisible(box);
+  // What on this page won't recolor well (undefined = not checked yet), and the reader's
+  // "show it on the theme anyway" for this page.
+  const [pictures, setPictures] = useState<PictureKind | null>();
+  const [anyway, setAnyway] = useState(false);
+  useEffect(() => {
+    if (!themed || !visible || pictures !== undefined) return;
+    let live = true;
+    void pagePictures(doc, index).then((k) => live && setPictures(k));
+    return () => {
+      live = false;
+    };
+  }, [themed, visible, doc, index, pictures]);
+  const paint = themed && pictures !== undefined && (pictures === null || anyway);
+  const holes = rotation === 0 ? marks.filter((m): m is Extract<Mark, { kind: "edit" }> => m.kind === "edit").map(({ x, y, w, h }) => ({ x, y, w, h })) : [];
+  const holeKey = holes.map((h) => `${h.x},${h.y},${h.w},${h.h}`).join(";");
+  const inkKey = paint ? inkColor.join() : "";
 
   // Draw the page (only once it's near the screen).
   useEffect(() => {
@@ -261,14 +286,19 @@ function PdfPage({ doc, index, position, rotation, zoom, marks, mode, tool, colo
       c.width = view.width;
       c.height = view.height;
       setSize({ w: view.width / devicePixelRatio, h: view.height / devicePixelRatio });
-      task = p.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: view }) as unknown as typeof task;
-      await task!.promise.catch(() => {});
+      task = p.render({ canvas: c, canvasContext: c.getContext("2d", { willReadFrequently: paint })!, viewport: view }) as unknown as typeof task;
+      const done = await task!.promise.then(
+        () => true,
+        () => false,
+      );
+      if (done && live && paint) recolor(c, inkColor, holes);
     })();
     return () => {
       live = false;
       task?.cancel();
     };
-  }, [doc, index, rotation, zoom, visible]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ink and holes are covered by their keys
+  }, [doc, index, rotation, zoom, visible, paint, inkKey, holeKey]);
 
   useEffect(() => {
     if (!visible || (mode !== "edit" && tool !== "highlight")) return;
@@ -326,10 +356,22 @@ function PdfPage({ doc, index, position, rotation, zoom, marks, mode, tool, colo
 
   return (
     <div className="mx-auto mb-5 w-fit">
-      <div className="mb-1 text-center text-[11px] text-faint">Page {position + 1}</div>
+      <div className="mb-1 flex items-center justify-center gap-2 text-[11px] text-faint">
+        Page {position + 1}
+        {themed && pictures && (
+          <span className="flex items-center gap-1.5 rounded-full bg-hover px-2 py-0.5 text-muted">
+            <Icon name="image" size={12} />
+            {PICTURE_NOTE[pictures]}
+            {anyway ? "" : ", so it stays on paper"}
+            <button onClick={() => setAnyway(!anyway)} className="ml-1 rounded-full px-1.5 text-accent hover:bg-hover">
+              {anyway ? "Back to paper" : "Show on theme"}
+            </button>
+          </span>
+        )}
+      </div>
       <div
         ref={box}
-        className="relative overflow-hidden rounded-[4px] bg-white shadow-[0_20px_50px_-24px_var(--shadow),0_2px_8px_-2px_var(--shadow)]"
+        className={`relative overflow-hidden rounded-[4px] ${paint ? "bg-[color-mix(in_srgb,var(--surface)_28%,transparent)]" : "bg-white shadow-[0_20px_50px_-24px_var(--shadow),0_2px_8px_-2px_var(--shadow)]"}`}
         style={{ width: size?.w ?? 600, height: size?.h ?? 800, cursor: mode === "view" && tool !== "select" ? "crosshair" : undefined }}
         onPointerDown={down}
         onPointerMove={move}
@@ -340,7 +382,7 @@ function PdfPage({ doc, index, position, rotation, zoom, marks, mode, tool, colo
           <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 1 1" preserveAspectRatio="none">
             {marks.map((m) =>
               m.kind === "highlight"
-                ? m.rects.map(([x, y, w, h], i) => <rect key={m.id + i} x={x} y={y} width={w} height={h} fill={m.color} opacity={0.38} style={{ mixBlendMode: "multiply" }} />)
+                ? m.rects.map(([x, y, w, h], i) => <rect key={m.id + i} x={x} y={y} width={w} height={h} fill={m.color} opacity={paint ? 0.3 : 0.38} style={{ mixBlendMode: paint ? "normal" : "multiply" }} />)
                 : m.kind === "ink"
                   ? m.paths.map((p, i) => (
                       <polyline key={m.id + i} points={p.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" stroke={m.color} strokeWidth={m.width / (size?.w ?? 600)} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" style={{ strokeWidth: m.width }} />
@@ -422,7 +464,7 @@ function PdfPage({ doc, index, position, rotation, zoom, marks, mode, tool, colo
         {mode === "view" &&
           showMarks &&
           [...edits.values()].map((m) => (
-            <span key={m.id} className="pointer-events-none absolute bg-white whitespace-pre text-black" style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%`, minWidth: `${m.w * 100}%`, height: `${m.h * 100}%`, fontSize: (m.size * (size?.h ?? 800)) / 792, lineHeight: 1.1, fontFamily: m.font === "serif" ? "Times New Roman, serif" : m.font === "mono" ? "Courier New, monospace" : "Helvetica, Arial, sans-serif" }}>
+            <span key={m.id} className={`pointer-events-none absolute whitespace-pre ${paint ? "text-fg" : "bg-white text-black"}`} style={{ left: `${m.x * 100}%`, top: `${m.y * 100}%`, minWidth: `${m.w * 100}%`, height: `${m.h * 100}%`, fontSize: (m.size * (size?.h ?? 800)) / 792, lineHeight: 1.1, fontFamily: m.font === "serif" ? "Times New Roman, serif" : m.font === "mono" ? "Courier New, monospace" : "Helvetica, Arial, sans-serif" }}>
               {m.text}
             </span>
           ))}

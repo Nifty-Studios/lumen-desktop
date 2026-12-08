@@ -11,6 +11,7 @@ import { Editor, type LumenEditor } from "./Editor";
 import { Icon } from "./Icon";
 import { IconPicker } from "./IconPicker";
 import { ShareDialog } from "./Share";
+import { readingOf, setReading } from "../lib/reading";
 import { MenuItem, Popover, useToast } from "./ui";
 import { PAGE_SIZES, readLayout, type PageLayout } from "@lumen/shared/compile";
 import { exportPage, type PageFormat } from "../lib/pageExport";
@@ -118,7 +119,7 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
         </div>
       )}
       <div
-        className={layout ? "paper print-area mx-auto my-6" : "scene-pad print-area mx-auto max-w-[760px] px-16 pt-10"}
+        className={layout ? `paper print-area mx-auto my-6${readingOf(page.format as Record<string, unknown>) === "theme" ? " paper-theme" : ""}` : "scene-pad print-area mx-auto max-w-[760px] px-16 pt-10"}
         style={layout ? paperStyle(layout) : undefined}
         data-header={layout?.header || undefined}
         data-footer={layout ? footerText(layout) : undefined}
@@ -269,6 +270,7 @@ function TopBar({ page, path, scrolled, readOnly, onOpen, onSignIn, onShowSideba
           <Icon name="eye" size={13} /> Can view
         </span>
       )}
+      {!readOnly && (pdf || readLayout(page.format)) && <ReadingToggle page={page} />}
       {lumen.account.available && (
         <button
           onClick={() => setSharing(true)}
@@ -356,6 +358,20 @@ const ago = (ms: number) => {
   const [unit, size] = UNITS.find(([, size]) => Math.abs(s) >= size) ?? ["minute", 60];
   return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.round(s / size), unit);
 };
+
+/** White paper or the theme behind an opened document (PDF, Word, ePub) or a page in page view. */
+function ReadingToggle({ page }: { page: Block }) {
+  const reading = readingOf(page.format as Record<string, unknown>);
+  return (
+    <button
+      onClick={() => void setReading(page.id, reading === "paper" ? "theme" : "paper")}
+      title={reading === "paper" ? "On white paper. Click to read it on your theme" : "On your theme. Click for white paper"}
+      className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted transition-colors hover:bg-hover hover:text-fg"
+    >
+      <Icon name={reading === "paper" ? "file" : "palette"} size={15} /> {reading === "paper" ? "Paper" : "Theme"}
+    </button>
+  );
+}
 
 function Header({ page, words, childCount, readOnly, onEnter, paper }: { page: Block; words: number; childCount: number; readOnly: boolean; onEnter: () => void; paper?: boolean }) {
   const { theme } = useAmbient();

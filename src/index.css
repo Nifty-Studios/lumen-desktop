@@ -411,6 +411,28 @@
 .paper .bn-container[data-color-scheme] {
   --bn-colors-editor-text: #1d1d1f;
 }
+/* Read on the theme (format.reading = "theme"): the sheet turns to faint glass and the text
+   takes the theme's own colors back. Printing always uses paper. */
+@media screen {
+  .paper.paper-theme {
+    background: repeating-linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--surface) 30%, transparent) 0,
+      color-mix(in srgb, var(--surface) 30%, transparent) calc(var(--page-h) - 1px),
+      transparent calc(var(--page-h) - 1px),
+      transparent calc(var(--page-h) + 22px)
+    );
+    box-shadow: none;
+    --text: inherit;
+    --muted: inherit;
+    --faint: inherit;
+    --hover: inherit;
+    --active: inherit;
+  }
+  .paper.paper-theme .bn-container[data-color-scheme] {
+    --bn-colors-editor-text: var(--text);
+  }
+}
 .paper .bn-editor {
   font-family: var(--paper-font);
   font-size: var(--paper-size);

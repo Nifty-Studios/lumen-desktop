@@ -1,0 +1,10 @@
+// Lumen for the web (`pnpm deploy:web`): the `vite build --mode web` output, served by Cloudflare
+// as static assets. Unknown paths get index.html so the app's own navigation works.
+{
+  "name": "lumen-app",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist-web",
+    "not_found_handling": "single-page-application"
+  }
+}

@@ -89,4 +89,4 @@ const files: FileCache = {
   },
 };
 
-export const lumen = createLumen(driver, { server: url ? { url, deviceName: "Windows desktop", legacyToken } : undefined, files });
+export const lumen = createLumen(driver, { server: url ? { url, deviceName: import.meta.env.MODE === "web" ? "Web browser" : "Windows desktop", legacyToken } : undefined, files });
