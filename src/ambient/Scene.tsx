@@ -248,6 +248,15 @@ const COLUMN = 760;
 /** Its padding on each side. */
 const GUTTER = 64;
 
+/**
+ * How thickly the page veils the view behind its text column: more in daylight, when the city is
+ * pale and the theme's words stay light (Scene.css `--view-veil`).
+ */
+function veilFor(look: SceneLook): CSSProperties {
+  const part = dayPart(look);
+  return { "--view-veil": part === "morning" || part === "afternoon" ? "70%" : part === "golden" ? "64%" : "60%" } as CSSProperties;
+}
+
 /** The last few views through the page, so opening another page doesn't draw the city again. */
 const views = new Map<string, string>();
 function viewOf(scene: SceneId, look: SceneLook, key: string, at: { w: number; h: number; rail: number }): string {
@@ -315,7 +324,7 @@ export function ScenePage({ rail = true }: { rail?: boolean }) {
   if (!scene) return null;
   return (
     <>
-      {viewSvg && view && <Art key={`${scene}-view`} svg={viewSvg} className="scene scene-view" style={{ width: view.w, height: view.h }} />}
+      {viewSvg && view && <Art key={`${scene}-view`} svg={viewSvg} className="scene scene-view" style={{ width: view.w, height: view.h, ...veilFor(look) }} />}
       <div ref={ref} className="scene-page">
         {floorSvg && <Art key={`${scene}-floor`} svg={floorSvg} className="scene scene-floor" style={{ height: SCENE_FLOOR_HEIGHT }} />}
         {showRail && <Art key={`${scene}-rail`} svg={railSvg} className="scene scene-rail" style={{ width: railWidth }} />}

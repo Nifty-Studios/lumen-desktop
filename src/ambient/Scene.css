@@ -395,8 +395,10 @@
 /* The view through the page (the Cyberpunk city): over the page's glass and under the words (the
    sheet is a stacking context, and its glass, ::before, comes first at the same z-index). Drawn a
    pixel to a pixel and anchored bottom right, where the rail stands. A tint of the page's own
-   paper over it, deepest behind the text column and thinning out toward the rail, keeps the words
-   easy to read. */
+   paper over it keeps the words easy to read: deepest behind the text column (which the city
+   keeps quiet; thicker by day, --view-veil from ScenePage), lighter in the margins, and thin over
+   the rail's side of the city. The view is 20px wider than the page, so the column (.scene-pad)
+   starts at --col + 20px on it. */
 .scene-view {
   position: absolute;
   right: 0;
@@ -405,14 +407,17 @@
   overflow: hidden;
 }
 .scene-view::after {
+  --col: max(0px, calc((100% - 20px - 760px - var(--scene-rail, 0px)) / 2));
   content: "";
   position: absolute;
   inset: 0;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--solid) 60%, transparent) 0,
-    color-mix(in srgb, var(--solid) 55%, transparent) calc(100% - var(--scene-rail, 0px) - 160px),
-    color-mix(in srgb, var(--solid) 18%, transparent) calc(100% - var(--scene-rail, 0px) + 40px),
+    color-mix(in srgb, var(--solid) 34%, transparent) 0,
+    color-mix(in srgb, var(--solid) 34%, transparent) calc(var(--col) + 20px),
+    color-mix(in srgb, var(--solid) var(--view-veil, 60%), transparent) calc(var(--col) + 76px),
+    color-mix(in srgb, var(--solid) var(--view-veil, 60%), transparent) calc(var(--col) + 716px),
+    color-mix(in srgb, var(--solid) 16%, transparent) calc(var(--col) + 800px),
     color-mix(in srgb, var(--solid) 9%, transparent) 100%
   );
 }

@@ -158,7 +158,8 @@ function plan(scope: Element, movers: Part[], ctx: Ctx): Part[] {
   };
   const holdsPart = (el: Element) => [...parts.keys()].some((p) => el.contains(p));
   const consider = (el: Element, reach: Part["box"]) => {
-    if (lifted.has(el) || el.closest("defs")) return;
+    // Marks are unseen boxes the stories measure (where the car is parked): they stay put.
+    if (lifted.has(el) || el.closest("defs") || el.hasAttribute("data-mark")) return;
     const m = measured(el);
     if (!m || !overlaps(m.box, reach)) return;
     if (holdsPart(el)) {
