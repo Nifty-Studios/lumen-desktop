@@ -1,9 +1,9 @@
 // The Writing section: a shelf of projects, and inside a project the binder (side panel) with
 // the document, scrivenings, corkboard or outliner (main), and the inspector.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { KINDS, type ProjectKind } from "@lumen/shared/writing";
+import { KINDS, PROJECT_TEMPLATES, TEMPLATE_GROUPS, templateOutline, type ProjectKind } from "@lumen/shared/writing";
 import type { Binder, Project } from "@lumen/shared/client";
 import type { IconName } from "@lumen/shared/icons";
 import { lumen } from "../../db/client";
@@ -105,7 +105,7 @@ function Shelf({ ctx, go }: { ctx: ShellCtx; go: (v: View) => void }) {
     const projects = await lumen.writing.projects();
     return Promise.all(projects.map(async (p) => ({ p, g: await lumen.writing.progress(p.id) })));
   }, []);
-  const [creating, setCreating] = useState<ProjectKind | true | null>(null);
+  const [creating, setCreating] = useState<string | true | null>(null);
   if (!data) return null;
   return (
     <div className="h-full overflow-y-auto">
@@ -128,22 +128,30 @@ function Shelf({ ctx, go }: { ctx: ShellCtx; go: (v: View) => void }) {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {KINDS.map((k) => (
-              <button key={k.id} onClick={() => setCreating(k.id)} className="group flex items-start gap-4 rounded-[24px] p-5 text-left transition-colors hover:bg-active" style={{ background: "var(--hover)" }}>
-                <span className="grid h-12 w-12 flex-none place-items-center rounded-2xl bg-accent-soft text-accent transition-transform group-hover:scale-105">
-                  <Icon name={k.icon as IconName} size={24} />
-                </span>
-                <span>
-                  <span className="block font-serif text-[19px] font-semibold">{k.name}</span>
-                  <span className="mt-1 block text-[13px] leading-snug text-muted">{k.blurb}</span>
-                </span>
-              </button>
-            ))}
-          </div>
+          <>
+            <p className="mb-5 max-w-[560px] text-[14px] leading-relaxed text-muted">Pick a starting point. Each one sets up the binder for that kind of writing, and you can rename, move or delete anything in it later.</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {TEMPLATE_GROUPS.map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => setCreating(PROJECT_TEMPLATES.find((t) => t.group === g.id)!.id)}
+                  className="group flex items-start gap-4 rounded-[24px] p-5 text-left transition-colors hover:bg-active"
+                  style={{ background: "var(--hover)" }}
+                >
+                  <span className="grid h-12 w-12 flex-none place-items-center rounded-2xl bg-accent-soft text-accent transition-transform group-hover:scale-105">
+                    <Icon name={g.icon as IconName} size={24} />
+                  </span>
+                  <span>
+                    <span className="block font-serif text-[19px] font-semibold">{g.name}</span>
+                    <span className="mt-1 block text-[13px] leading-snug text-muted">{g.blurb}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </div>
-      {creating && <NewProject spaceId={ctx.space.id} kind={creating === true ? undefined : creating} onClose={() => setCreating(null)} onCreated={(id) => go({ section: "writing", projectId: id })} />}
+      {creating && <NewProject spaceId={ctx.space.id} template={creating === true ? undefined : creating} onClose={() => setCreating(null)} onCreated={(id) => go({ section: "writing", projectId: id })} />}
     </div>
   );
 }
@@ -176,20 +184,29 @@ function ProjectCard({ project, words, done, today, streak, onOpen }: { project:
   );
 }
 
-function NewProject({ spaceId, kind: initialKind, onClose, onCreated }: { spaceId: string; kind?: ProjectKind | undefined; onClose: () => void; onCreated: (id: string) => void }) {
-  const [kind, setKind] = useState<ProjectKind>(initialKind ?? "novel");
+function NewProject({ spaceId, template: initial, onClose, onCreated }: { spaceId: string; template?: string | undefined; onClose: () => void; onCreated: (id: string) => void }) {
+  const [templateId, setTemplateId] = useState(initial ?? "novel-chapters");
+  const [blankKind, setBlankKind] = useState<ProjectKind>("novel");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const template = PROJECT_TEMPLATES.find((t) => t.id === templateId) ?? PROJECT_TEMPLATES[0]!;
+  const blank = template.group === "blank";
+  const outline = templateOutline(template);
+  const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // Opened on a template further down the list: show it.
+  useEffect(() => {
+    listRef.current?.querySelector("[data-picked]")?.scrollIntoView({ block: "nearest" });
+  }, []);
   const create = async () => {
     setBusy(true);
     try {
-      const id = await lumen.writing.createProject(spaceId, { title: title.trim() || "Untitled project", kind });
+      const id = await lumen.writing.createProject(spaceId, { title: title.trim() || "Untitled project", template: template.id, ...(blank ? { kind: blankKind } : {}) });
       onClose();
       onCreated(id);
     } catch (e) {
@@ -200,26 +217,84 @@ function NewProject({ spaceId, kind: initialKind, onClose, onCreated }: { spaceI
   return createPortal(
     <div className="animate-fade fixed inset-0 z-50 grid place-items-center p-6" style={{ background: "var(--scrim)" }} onMouseDown={onClose}>
       <ScenePerch />
-      <div className="surface animate-pop w-[min(620px,94vw)] rounded-[28px] p-7" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="surface animate-pop flex h-[min(640px,90vh)] w-[min(880px,94vw)] flex-col rounded-[28px] p-7" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="mb-1 font-serif text-[26px] font-semibold tracking-tight">New project</h2>
-        <p className="mb-5 text-[13.5px] text-muted">Pick what you're writing; Lumen sets up the binder to match. You can change everything after.</p>
-        <div className="mb-5 grid grid-cols-2 gap-2">
-          {KINDS.map((k) => (
-            <button
-              key={k.id}
-              onClick={() => setKind(k.id)}
-              className={`flex items-start gap-3 rounded-2xl p-3.5 text-left transition-colors ${kind === k.id ? "bg-accent-soft" : "bg-hover hover:bg-active"}`}
-            >
-              <Icon name={k.icon as IconName} size={20} className={kind === k.id ? "text-accent" : "text-muted"} />
-              <span>
-                <span className="block text-[14px] font-medium">{k.name}</span>
-                <span className="mt-0.5 block text-[12px] leading-snug text-muted">{k.blurb}</span>
+        <p className="mb-5 text-[13.5px] text-muted">Start from a template or a blank project. You can rename, move or delete anything in it later.</p>
+        <div className="flex min-h-0 flex-1 gap-5">
+          <div ref={listRef} className="w-[290px] flex-none overflow-y-auto pr-1">
+            {TEMPLATE_GROUPS.map((g) => (
+              <div key={g.id} className="mb-3">
+                {g.id !== "blank" && <div className="px-2 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase">{g.name}</div>}
+                {PROJECT_TEMPLATES.filter((t) => t.group === g.id).map((t) => (
+                  <button
+                    key={t.id}
+                    data-picked={t.id === template.id || undefined}
+                    onClick={() => setTemplateId(t.id)}
+                    onDoubleClick={() => !busy && void create()}
+                    className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${t.id === template.id ? "bg-accent-soft" : "hover:bg-hover"}`}
+                  >
+                    <Icon name={t.icon as IconName} size={17} className={t.id === template.id ? "text-accent" : "text-muted"} />
+                    <span className="truncate text-[13.5px] font-medium">{t.name}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col rounded-[22px] p-5" style={{ background: "var(--hover)" }}>
+            <div className="flex items-start gap-3.5">
+              <span className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-accent-soft text-accent">
+                <Icon name={template.icon as IconName} size={22} />
               </span>
-            </button>
-          ))}
+              <div className="min-w-0">
+                <div className="font-serif text-[20px] leading-tight font-semibold">{template.name}</div>
+                <div className="mt-1 text-[13px] leading-snug text-muted">{template.blurb}</div>
+              </div>
+            </div>
+            {blank && (
+              <div className="mt-5">
+                <div className="mb-1.5 text-[12px] font-medium text-muted">Written as</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {KINDS.map((k) => (
+                    <button
+                      key={k.id}
+                      onClick={() => setBlankKind(k.id)}
+                      className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] transition-colors ${blankKind === k.id ? "bg-accent-soft text-accent" : "bg-hover text-muted hover:text-fg"}`}
+                    >
+                      <Icon name={k.icon as IconName} size={14} /> {k.short}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-1.5 text-[12px] leading-snug text-faint">Script writes in screenplay lines. It also picks how Compile lays the work out.</div>
+              </div>
+            )}
+            <div className="mt-5 mb-1.5 text-[12px] font-medium text-muted">In the Draft</div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {outline.length ? (
+                outline.map((l, i) => (
+                  <div key={i} className="flex items-baseline gap-2 py-[3px] text-[13.5px]" style={{ paddingLeft: l.depth * 18 }}>
+                    <Icon name={l.folder ? "folder" : "file-text"} size={14} className={`flex-none translate-y-[2px] ${l.folder ? "text-accent" : "text-faint"}`} />
+                    <span className={`flex-none ${l.folder ? "font-medium" : ""}`}>{l.title}</span>
+                    {l.synopsis && <span className="min-w-0 truncate text-[12.5px] text-faint">{l.synopsis}</span>}
+                  </div>
+                ))
+              ) : (
+                <div className="text-[13px] leading-snug text-faint">Nothing yet. Add folders and documents from the binder once it's made.</div>
+              )}
+            </div>
+            <div className="mt-3 flex items-center gap-4 text-[12px] text-faint">
+              <span className="flex items-center gap-1.5">
+                <Icon name="folder" size={13} /> Folders group things
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Icon name="file-text" size={13} /> Documents are where you write
+              </span>
+            </div>
+          </div>
         </div>
-        <TextInput autoFocus placeholder="Working title" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !busy && void create()} />
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="mt-5 flex items-center gap-2">
+          <div className="flex-1">
+            <TextInput autoFocus placeholder="Working title" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !busy && void create()} />
+          </div>
           <button onClick={onClose} className="rounded-xl px-4 py-2 text-[13.5px] text-muted hover:bg-hover hover:text-fg">
             Cancel
           </button>
