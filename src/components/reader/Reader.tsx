@@ -30,6 +30,9 @@ import { Popover, Segmented } from "../ui";
 import { SCENES, type SceneId } from "@lumen/shared/scenes";
 import { useAmbient } from "../../ambient/AmbientProvider";
 import { LiftingStatus } from "./LiftingWords";
+import { channelFor, followedLook, lookNow, memberOf, sharesTheme } from "@lumen/shared/client";
+import { useChannels } from "../friends/data";
+import { Face, ReadTogether } from "../friends/ReadTogether";
 import "./reader.css";
 
 const SIZE_KEY = "lumen.readerSize";
@@ -168,6 +171,23 @@ function ReaderOver({ pageId, onClose, onEdit, anchor, shell }: Props & { anchor
   };
   const title = page ? pageTitle(page) : "";
 
+  // Reading together: the channel for this book, a friend's theme while it's followed, this
+  // person's own look sent out while it's the channel's, and their progress.
+  const { channels, me } = useChannels();
+  const channel = useMemo(() => channelFor(channels, pageId, me), [channels, pageId, me]);
+  const joined = !!channel && !channel.closed_at && memberOf(channel, me)?.status === "joined";
+  const [together, setTogether] = useState<HTMLElement | null>(null);
+  const { borrow, own, sky } = useAmbient();
+  const followKey = JSON.stringify(followedLook(channel, me) ?? null);
+  useEffect(() => borrow(JSON.parse(followKey)), [followKey, borrow]);
+  useEffect(() => () => borrow(null), [borrow]);
+  const sharing = channel && sharesTheme(channel, me) ? channel.id : null;
+  const outKey = JSON.stringify(lookNow(own, sky));
+  useEffect(() => {
+    if (sharing) lumen.channels.shareLook(sharing, JSON.parse(outKey));
+  }, [sharing, outKey]);
+  const friendsHere = channel ? channel.members.filter((m) => m.user.id !== me && m.status === "joined") : [];
+
   // The controls hide a moment after the mouse stops.
   useEffect(() => {
     let t = 0;
@@ -202,9 +222,15 @@ function ReaderOver({ pageId, onClose, onEdit, anchor, shell }: Props & { anchor
         page: spot.page,
         pages: spot.pages,
       });
+      if (joined && channel)
+        lumen.channels.progress(channel.id, {
+          progress: spot.views > 1 ? spot.view / (spot.views - 1) : 0,
+          position: spot.pages > 1 ? `Page ${spot.page + 1} of ${spot.pages}` : undefined,
+          finished: spot.views > 1 && spot.view >= spot.views - 1,
+        });
     }, 500);
     return () => window.clearTimeout(t);
-  }, [spot, page, pageId, title, kind, look]);
+  }, [spot, page, pageId, title, kind, look, joined, channel?.id]);
 
   const at: Spot = spot ?? { view: 0, views: 1, page: 0, pages: 1, per: 1 };
   const turn = useCallback((by: number) => jump.current(Math.max(0, Math.min(at.views - 1, at.view + by))), [at.view, at.views]);
@@ -317,6 +343,23 @@ function ReaderOver({ pageId, onClose, onEdit, anchor, shell }: Props & { anchor
             <Icon name="list" size={16} />
           </button>
         )}
+        <button
+          onClick={(e) => setTogether(together ? null : e.currentTarget)}
+          className="glass flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-[13px] hover:brightness-110"
+          title="Read together"
+          aria-label="Read together"
+        >
+          {friendsHere.length ? (
+            <span className="flex -space-x-1.5">
+              {friendsHere.slice(0, 3).map((m) => (
+                <Face key={m.user.id} name={m.user.name} id={m.user.id} size={20} ring />
+              ))}
+            </span>
+          ) : (
+            <Icon name="users" size={16} />
+          )}
+          {channel && memberOf(channel, me)?.status === "invited" ? <span className="h-2 w-2 rounded-full bg-accent" /> : !friendsHere.length && <span>Together</span>}
+        </button>
         <button onClick={() => setFull(!full)} className="glass grid h-9 w-9 place-items-center rounded-xl hover:brightness-110" title={full ? "Leave full screen (Esc)" : "Full screen"}>
           <Icon name={full ? "minimize-2" : "maximize-2"} size={16} />
         </button>
@@ -328,6 +371,19 @@ function ReaderOver({ pageId, onClose, onEdit, anchor, shell }: Props & { anchor
       {!needsConverting && at.views > 1 && (
         <div className="reader-chrome reader-chrome-bottom absolute inset-x-0 bottom-5 flex justify-center px-6">
           <div className="glass flex w-[min(560px,80vw)] items-center gap-3 rounded-2xl px-4 py-2.5">
+            <div className="relative flex flex-1">
+            {/* Friends in the channel, where they are in the book. */}
+            {joined &&
+              friendsHere.map((m) => (
+                <span
+                  key={m.user.id}
+                  className="reader-friend pointer-events-auto absolute -top-6 -translate-x-1/2"
+                  style={{ left: `${Math.round(m.progress * 100)}%` }}
+                  title={`${m.user.name} · ${m.finished_at ? "finished" : m.position ?? `${Math.round(m.progress * 100)}%`}`}
+                >
+                  <Face name={m.user.name} id={m.user.id} size={18} ring />
+                </span>
+              ))}
             <input
               type="range"
               className="reader-range flex-1"
@@ -338,6 +394,7 @@ function ReaderOver({ pageId, onClose, onEdit, anchor, shell }: Props & { anchor
               onChange={(e) => jump.current(Number(e.target.value))}
               aria-label="Go to page"
             />
+            </div>
             <span className="w-11 text-right text-[12px] text-muted tabular-nums">{Math.round((at.view / Math.max(1, at.views - 1)) * 100)}%</span>
           </div>
         </div>
@@ -373,6 +430,14 @@ function ReaderOver({ pageId, onClose, onEdit, anchor, shell }: Props & { anchor
             flow={flow}
             onFlow={setFlow}
           />
+        </Popover>
+      )}
+
+      {together && (
+        <Popover anchor={together} onClose={() => setTogether(null)} align="end" width={340}>
+          <div className="reader-scroll max-h-[70vh] overflow-y-auto p-1">
+            <ReadTogether pageId={pageId} title={title} />
+          </div>
         </Popover>
       )}
 
@@ -419,7 +484,7 @@ function ReadingSettings(props: {
   flow: Flowing;
   onFlow: (v: Flowing) => void;
 }) {
-  const { settings, update } = useAmbient();
+  const { settings, update, borrowed } = useAmbient();
   const chip = (on: boolean, label: string, icon: Parameters<typeof Icon>[0]["name"], onClick: () => void) => (
     <button key={label} onClick={onClick} className={`flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] ${on ? "bg-accent-soft text-text" : "bg-hover text-muted hover:text-text"}`}>
       <Icon name={icon} size={14} /> {label}
@@ -498,6 +563,11 @@ function ReadingSettings(props: {
         ]}
       />
       <Label>Theme</Label>
+      {borrowed && (
+        <div className="mb-2 rounded-xl bg-accent-soft px-3 py-2 text-[12px] text-muted">
+          A friend's theme is showing for this book. To see yours here, pick Keep mine under Read together.
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {chip(!settings.shuffle && settings.scene === null, "Just the sky", "cloud-sun", () => void update({ scene: null, shuffle: false }))}
         {SCENES.map((sc) => chip(!settings.shuffle && settings.scene === sc.id, sc.name, sc.icon, () => void update({ scene: sc.id as SceneId, shuffle: false })))}

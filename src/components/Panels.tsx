@@ -20,6 +20,8 @@ import {
   setPageAlive,
   sharedPages,
   trashedPages,
+  deleteForever,
+  emptyTrash,
   type PageNode,
 } from "../data/workspace";
 import { MoveMenu } from "./MoveMenu";
@@ -64,6 +66,8 @@ export function NotesPanel({ space, role, currentId, onOpen, onSwitchSpace }: No
     return nodes.map((node) => ({ node, role: roles.get(node.page.id) }));
   }, []) ?? [];
   const [trashAnchor, setTrashAnchor] = useState<HTMLElement | null>(null);
+  /** "Empty trash" asks once, in place: no dialog over the popover. */
+  const [emptying, setEmptying] = useState(false);
   const editable = canEdit(role);
   const ctx: TreeCtx = { space, editable, currentId, onOpen };
 
@@ -116,8 +120,34 @@ export function NotesPanel({ space, role, currentId, onOpen, onSwitchSpace }: No
         <FooterButton icon="trash" label={trash.length ? `Trash · ${trash.length}` : "Trash"} onClick={(e) => setTrashAnchor(trashAnchor ? null : e)} />
       </div>
       {trashAnchor && (
-        <Popover anchor={trashAnchor} onClose={() => setTrashAnchor(null)} width={300}>
-          <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium tracking-[0.14em] text-faint uppercase">Trash</div>
+        <Popover anchor={trashAnchor} onClose={() => (setTrashAnchor(null), setEmptying(false))} width={300}>
+          <div className="flex items-center px-2.5 pt-1.5 pb-1">
+            <span className="flex-1 text-[11px] font-medium tracking-[0.14em] text-faint uppercase">Trash</span>
+            {trash.length > 0 && !emptying && (
+              <button className="rounded-lg px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-danger" onClick={() => setEmptying(true)}>
+                Empty trash
+              </button>
+            )}
+          </div>
+          {emptying && (
+            <div className="mx-1.5 mb-1.5 rounded-xl bg-hover px-3 py-2.5">
+              <div className="text-[13px]">
+                Delete {trash.length === 1 ? "this page" : `all ${trash.length} pages`} for good?
+              </div>
+              <div className="mt-0.5 text-[12px] text-muted">They leave the trash on every device and can't be restored.</div>
+              <div className="mt-2 flex gap-1.5">
+                <button
+                  className="rounded-lg bg-danger px-3 py-1.5 text-[12.5px] font-medium text-white hover:brightness-110"
+                  onClick={() => void emptyTrash().then(() => setEmptying(false))}
+                >
+                  Delete forever
+                </button>
+                <button className="rounded-lg px-3 py-1.5 text-[12.5px] text-muted hover:bg-active hover:text-fg" onClick={() => setEmptying(false)}>
+                  Keep them
+                </button>
+              </div>
+            </div>
+          )}
           {trash.length === 0 && <div className="px-2.5 py-3 text-[13px] text-muted">Nothing in the trash.</div>}
           <div className="max-h-72 overflow-y-auto">
             {trash.map((p) => (
@@ -128,6 +158,14 @@ export function NotesPanel({ space, role, currentId, onOpen, onSwitchSpace }: No
                 </button>
                 <button className="rounded-lg px-2 py-0.5 text-[12px] text-accent opacity-0 group-hover:opacity-100 hover:bg-hover" onClick={() => setPageAlive(p.id, true)}>
                   Restore
+                </button>
+                <button
+                  className="grid h-6 w-6 place-items-center rounded-lg text-muted opacity-0 group-hover:opacity-100 hover:bg-hover hover:text-danger"
+                  onClick={() => void deleteForever([p.id])}
+                  title="Delete forever"
+                  aria-label={`Delete ${pageTitle(p)} forever`}
+                >
+                  <Icon name="x" size={14} />
                 </button>
               </div>
             ))}

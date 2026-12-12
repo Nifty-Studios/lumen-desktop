@@ -19,14 +19,17 @@ export const SECTION_INFO: Record<Section, { icon: IconName; label: string; key:
   reading: { icon: "library", label: "Reading", key: "7" },
   writing: { icon: "feather", label: "Writing", key: "4" },
   calendar: { icon: "calendar-days", label: "Calendar", key: "5" },
+  friends: { icon: "users", label: "Friends", key: "8" },
 };
 
-/** Sections to show, in rail order: Home and Calendar always, the rest as ticked. */
+/** Sections to show, in rail order: Home, Calendar and Friends always, the rest as ticked. */
 export function useSections(): Section[] {
   const modes = useModes();
   const m = modes ?? LEGACY_MODES;
   // Answers from before 2.3: Documents come with Notes or Writing, Reading is on (modeOn).
-  return (["home", "tasks", "notes", "documents", "reading", "writing", "calendar"] as Section[]).filter((s) => s === "home" || s === "calendar" || modeOn(m, s));
+  return (["home", "tasks", "notes", "documents", "reading", "writing", "calendar", "friends"] as Section[]).filter(
+    (s) => s === "home" || s === "calendar" || s === "friends" || modeOn(m, s),
+  );
 }
 
 interface Props {
@@ -34,7 +37,7 @@ interface Props {
   onSettings: () => void;
   onOpenPage: (id: string) => void;
   onSwitchSpace: (id: string) => void;
-  onFriends: () => void;
+  onFriends: (channelId?: string) => void;
   panelOpen: boolean;
   onTogglePanel: () => void;
 }
@@ -70,6 +73,8 @@ export function defaultView(s: Section) {
       return { section: "documents" as const };
     case "reading":
       return { section: "reading" as const };
+    case "friends":
+      return { section: "friends" as const };
     default:
       return { section: s } as { section: "home" } | { section: "calendar" };
   }
@@ -92,7 +97,7 @@ function RailButton({ icon, label, active, onClick, badge }: { icon: IconName; l
   );
 }
 
-function InboxRailButton(props: { onOpen: (id: string) => void; onSwitchSpace: (id: string) => void; onFriends: () => void }) {
+function InboxRailButton(props: { onOpen: (id: string) => void; onSwitchSpace: (id: string) => void; onFriends: (channelId?: string) => void }) {
   const { user } = useAccount();
   const { unread } = useInbox();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);

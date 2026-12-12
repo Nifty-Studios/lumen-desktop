@@ -20,6 +20,8 @@ export const {
   setPageIcon,
   setPageAlive,
   trashedPages,
+  deleteForever,
+  emptyTrash,
   search,
   onChange,
 } = lumen;

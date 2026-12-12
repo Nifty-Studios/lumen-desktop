@@ -21,15 +21,24 @@ export function Popover({ anchor, onClose, children, align = "start", width }: P
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
+  // Placed again whenever its content grows or shrinks (a confirmation opening inside it), so it
+  // never runs off the window.
   useLayoutEffect(() => {
-    if (!anchor || !ref.current) return;
-    const a = anchor.getBoundingClientRect();
-    const box = ref.current.getBoundingClientRect();
-    let left = align === "end" ? a.right - box.width : a.left;
-    left = Math.max(8, Math.min(left, window.innerWidth - box.width - 8));
-    let top = a.bottom + 6;
-    if (top + box.height > window.innerHeight - 8) top = Math.max(8, a.top - box.height - 6);
-    setPos({ top, left });
+    const el = ref.current;
+    if (!anchor || !el) return;
+    const place = () => {
+      const a = anchor.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      let left = align === "end" ? a.right - box.width : a.left;
+      left = Math.max(8, Math.min(left, window.innerWidth - box.width - 8));
+      let top = a.bottom + 6;
+      if (top + box.height > window.innerHeight - 8) top = Math.max(8, a.top - box.height - 6);
+      setPos((p) => (p && p.top === top && p.left === left ? p : { top, left }));
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
   }, [anchor, align]);
 
   useEffect(() => {

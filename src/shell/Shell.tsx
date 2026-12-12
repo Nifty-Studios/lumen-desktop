@@ -25,6 +25,7 @@ import { onOpenReader } from "../lib/reader";
 import { onOpened, takeOpened } from "../lib/opened";
 import { useOpenFile } from "../components/reader/useOpenFile";
 import { ReadingPanel, ReadingView } from "../sections/reading/Reading";
+import { FriendsPanel, FriendsView } from "../sections/friends/Friends";
 import { TasksPanel, TasksView } from "../sections/tasks/Tasks";
 import { WritingPanel, WritingView } from "../sections/writing/Writing";
 import { DocumentsPanel, DocumentsView } from "../sections/documents/Documents";
@@ -116,10 +117,11 @@ function Frame({ space, onPicked }: { space: Space; onPicked: () => void }) {
       void notify(n);
       const friendly = n.kind === "friend_request" || n.kind === "friend_accepted";
       toast(`${n.title}: ${n.body}`, {
-        icon: friendly ? "user-plus" : "users",
+        icon: friendly ? "user-plus" : n.channelId ? "book-open" : "users",
         onClick: () => {
           if (n.notificationId) void lumen.inbox.markRead([n.notificationId]);
-          if (friendly) setSettings("friends");
+          if (friendly) nav.go({ section: "friends" });
+          else if (n.channelId) nav.go({ section: "friends", channelId: n.channelId });
           else if (n.pageId) openPage(n.pageId);
         },
       });
@@ -177,7 +179,7 @@ function Frame({ space, onPicked }: { space: Space; onPicked: () => void }) {
         onSettings={() => setSettings("appearance")}
         onOpenPage={openPage}
         onSwitchSpace={ctx.switchSpace}
-        onFriends={() => setSettings("friends")}
+        onFriends={(channelId) => nav.go({ section: "friends", channelId })}
         panelOpen={panel}
         onTogglePanel={() => setPanel((v) => !v)}
       />
@@ -273,6 +275,8 @@ function PanelBody({ view, ctx }: { view: View; ctx: ShellCtx }) {
       return <DocumentsPanel view={view} ctx={ctx} />;
     case "reading":
       return <ReadingPanel view={view} ctx={ctx} />;
+    case "friends":
+      return <FriendsPanel view={view} ctx={ctx} />;
     case "home":
       return <HomePanel ctx={ctx} />;
     default:
@@ -321,6 +325,8 @@ function PaneContent({ view, pane, ctx }: { view: View; pane: 0 | 1; ctx: ShellC
       return <DocumentsView view={view} ctx={ctx} />;
     case "reading":
       return <ReadingView view={view} ctx={ctx} pane={pane} />;
+    case "friends":
+      return <FriendsView view={view} ctx={ctx} pane={pane} />;
     case "notes": {
       // Notes with no page picked yet opens the first one.
       const pageId = view.pageId ?? ctx.space.pages[0];

@@ -14,6 +14,11 @@ const ICON: Record<LumenNotification["kind"], IconName> = {
   space_shared: "layers",
   friend_request: "user-plus",
   friend_accepted: "user-check",
+  channel_invite: "book-open",
+  channel_joined: "users",
+  channel_finished: "trophy",
+  channel_suggestion: "palette",
+  channel_theme: "palette",
 };
 
 export function useInbox() {
@@ -34,13 +39,18 @@ export function ago(t: number) {
 interface Actions {
   onOpen: (pageId: string) => void;
   onSwitchSpace: (spaceId: string) => void;
-  onFriends: () => void;
+  /** The Friends section, at a reading channel when it's about one. */
+  onFriends: (channelId?: string) => void;
 }
 
 /** Does what a notification is about. Shared with you a moment ago? Sync first so it's here. */
 export async function openNotification(n: LumenNotification, { onOpen, onSwitchSpace, onFriends }: Actions) {
   void lumen.inbox.markRead([n.id]);
   if (n.kind === "friend_request" || n.kind === "friend_accepted") return onFriends();
+  if (n.channel_id) {
+    if (n.kind === "channel_invite") await lumen.channels.refresh();
+    return onFriends(n.channel_id);
+  }
   if (n.kind === "space_shared" && n.space_id) {
     if (!(await lumen.listSpaces()).some((s) => s.space.id === n.space_id)) await lumen.connect().catch(() => {});
     return onSwitchSpace(n.space_id);
