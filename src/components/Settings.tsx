@@ -29,7 +29,7 @@ import { SCENES, type SceneId } from "@lumen/shared/scenes";
 import { pickFile, saveBytes } from "../lib/files";
 import { ambientSound } from "../lib/sound";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { OPEN_SOURCE, PRIVACY_URL, SOURCE_URL, TERMS_URL, WEATHER_CREDIT } from "@lumen/shared";
+import { OPEN_SOURCE, PRIVACY_URL, TERMS_URL, WEATHER_CREDIT } from "@lumen/shared";
 import { Icon } from "./Icon";
 import { Button, Segmented, TextInput, Toggle, useToast } from "./ui";
 
@@ -39,7 +39,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: "modes", label: "Lumen for…", icon: "layout-grid" },
   { id: "account", label: "Account", icon: "circle-user" },
   { id: "friends", label: "Friends", icon: "users" },
-  { id: "ai", label: "AI connection", icon: "wand-sparkles" },
+  { id: "ai", label: "Connect to Claude", icon: "wand-sparkles" },
   { id: "appearance", label: "Appearance", icon: "palette" },
   ...(backgroundAvailable ? [{ id: "notifications" as const, label: "Notifications", icon: "bell" as const }] : []),
   { id: "calendar", label: "Calendar", icon: "calendar-days" },
@@ -984,7 +984,7 @@ function Data() {
         {summary && (
           <div className="mt-3 rounded-xl bg-hover px-3.5 py-2.5 text-[13px]">
             <div className="text-fg">
-              {summary.pages} pages · {summary.blocks} blocks · {summary.images} images · {summary.databases} databases
+              {summary.pages} pages · {summary.images} pictures · {summary.databases} tables
               {summary.skipped ? ` · ${summary.skipped} already here` : ""}
             </div>
             {summary.warnings.slice(0, 4).map((w, i) => (
@@ -1128,7 +1128,7 @@ function AiConnection({ onSignIn }: { onSignIn: () => void }) {
   if (!user)
     return (
       <>
-        <Heading title="AI connection">Let Claude read and organize your notes. You need an account for this.</Heading>
+        <Heading title="Connect to Claude">Let Claude read and organize your notes. You need an account for this.</Heading>
         <Button tone="primary" icon="log-in" onClick={onSignIn}>
           Sign in or create an account
         </Button>
@@ -1149,7 +1149,7 @@ function AiConnection({ onSignIn }: { onSignIn: () => void }) {
 
   return (
     <>
-      <Heading title="AI connection">
+      <Heading title="Connect to Claude">
         A private link that lets Claude read and edit your notes.
       </Heading>
 
@@ -1201,7 +1201,7 @@ function AiConnection({ onSignIn }: { onSignIn: () => void }) {
                 }}
                 className="rounded-lg px-2.5 py-1 text-[12.5px] text-danger hover:bg-active"
               >
-                Revoke
+                Turn off
               </button>
             </div>
           ))}
@@ -1216,6 +1216,7 @@ function AiConnection({ onSignIn }: { onSignIn: () => void }) {
 function About() {
   const status = lumen.sync?.current;
   const [version, setVersion] = useState("");
+  const [thanks, setThanks] = useState(false);
   useEffect(() => void getVersion().then(setVersion, () => {}), []);
   return (
     <>
@@ -1224,10 +1225,7 @@ function About() {
         <Field label="Version">
           <span className="text-muted">{version}</span>
         </Field>
-        <Field label="This device">
-          <span className="font-mono text-[12px] text-muted">{lumen.store.deviceId.slice(-12)}</span>
-        </Field>
-        <Field label="Sync" hint={lumen.account.current ? "On across your devices." : "Only on this device."}>
+        <Field label="Sync" hint={lumen.account.current ? "Your notes stay the same on all your devices." : "Your notes are only on this computer."}>
           <span className="text-muted">
             {!lumen.sync ? "Off" : status?.lastSyncedAt ? `Last synced ${new Date(status.lastSyncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : status?.state ?? "Waiting"}
           </span>
@@ -1241,25 +1239,26 @@ function About() {
           Terms of use
         </Button>
       </div>
-      <div className="mt-8 mb-2 text-[11px] font-medium tracking-[0.14em] text-faint uppercase">Made with</div>
-      <p className="mb-3 max-w-[60ch] text-[12.5px] leading-relaxed text-muted">
-        Lumen is built on open-source work. Thank you to everyone behind it. Lumen&apos;s own source is at{" "}
-        <button className="text-accent hover:underline" onClick={() => void openUrl(SOURCE_URL)}>
-          github.com/Nifty-Studios
-        </button>
-        .
-      </p>
-      <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-        {OPEN_SOURCE.filter((n) => n.on !== "mobile").map((n) => (
-          <button key={n.name} onClick={() => void openUrl(n.url)} className="flex items-baseline justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-hover">
-            <span className="truncate">{n.name}</span>
-            <span className="flex-none text-faint">{n.license}</span>
-          </button>
-        ))}
-      </div>
-      <button onClick={() => void openUrl(WEATHER_CREDIT.url)} className="mt-3 px-2 text-left text-[12px] text-faint hover:text-muted">
-        {WEATHER_CREDIT.text}
+      <button onClick={() => setThanks((t) => !t)} className="mt-8 flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px] text-faint hover:bg-hover hover:text-muted">
+        <Icon name={thanks ? "chevron-down" : "chevron-right"} size={14} />
+        Acknowledgements
       </button>
+      {thanks && (
+        <div className="mt-2">
+          <p className="mb-3 max-w-[60ch] px-2 text-[12.5px] leading-relaxed text-muted">Lumen is made with the help of free software shared by many people. Thank you to everyone behind it.</p>
+          <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+            {OPEN_SOURCE.filter((n) => n.on !== "mobile").map((n) => (
+              <button key={n.name} onClick={() => void openUrl(n.url)} className="flex items-baseline justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-hover">
+                <span className="truncate">{n.name}</span>
+                <span className="flex-none text-faint">{n.license}</span>
+              </button>
+            ))}
+          </div>
+          <button onClick={() => void openUrl(WEATHER_CREDIT.url)} className="mt-3 px-2 text-left text-[12px] text-faint hover:text-muted">
+            {WEATHER_CREDIT.text}
+          </button>
+        </div>
+      )}
     </>
   );
 }
