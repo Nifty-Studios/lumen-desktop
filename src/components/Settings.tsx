@@ -39,7 +39,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: "modes", label: "Lumen for…", icon: "layout-grid" },
   { id: "account", label: "Account", icon: "circle-user" },
   { id: "friends", label: "Friends", icon: "users" },
-  { id: "ai", label: "Connect to Claude", icon: "wand-sparkles" },
+  { id: "ai", label: "Connect to AI", icon: "wand-sparkles" },
   { id: "appearance", label: "Appearance", icon: "palette" },
   ...(backgroundAvailable ? [{ id: "notifications" as const, label: "Notifications", icon: "bell" as const }] : []),
   { id: "calendar", label: "Calendar", icon: "calendar-days" },
@@ -1128,7 +1128,7 @@ function AiConnection({ onSignIn }: { onSignIn: () => void }) {
   if (!user)
     return (
       <>
-        <Heading title="Connect to Claude">Let Claude read and organize your notes. You need an account for this.</Heading>
+        <Heading title="Connect to AI">Let an AI assistant like Claude or ChatGPT read and organize your notes. You need an account for this.</Heading>
         <Button tone="primary" icon="log-in" onClick={onSignIn}>
           Sign in or create an account
         </Button>
@@ -1149,8 +1149,8 @@ function AiConnection({ onSignIn }: { onSignIn: () => void }) {
 
   return (
     <>
-      <Heading title="Connect to Claude">
-        A private link that lets Claude read and edit your notes.
+      <Heading title="Connect to AI">
+        A private link that lets an AI assistant read and edit your notes.
       </Heading>
 
       {fresh ? (
@@ -1180,7 +1180,9 @@ function AiConnection({ onSignIn }: { onSignIn: () => void }) {
 
       <div className="mb-6 space-y-2 text-[13.5px] leading-relaxed text-muted">
         <p className="font-medium text-fg">How to connect</p>
-        <p>In Claude, open Settings → Connectors → Add custom connector, name it “Lumen” and paste the link.</p>
+        <p>It works with any assistant that can add a connector (also called an MCP server): Claude, ChatGPT, Gemini, Cursor and others.</p>
+        <p>In Claude, open Settings → Connectors → Add custom connector, name it “Lumen” and paste the link. In other apps, look for connectors or MCP servers and add the link there.</p>
+        <p>Keep the link to yourself: anyone who has it can reach your notes.</p>
         <p>Then ask things like “Add milk to my groceries page”.</p>
       </div>
 
