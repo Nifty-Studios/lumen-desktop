@@ -18,7 +18,7 @@
 import { BlockNoteEditor, type Block as EditorBlock, type PartialBlock } from "@blocknote/core";
 import { DEFAULT_LAYOUT } from "@lumen/shared/compile";
 import { lumenSchema } from "@lumen/shared/editor/blocknote";
-import { uuidv7, richText } from "@lumen/shared";
+import { uuidv7, richText, titleFromFileName } from "@lumen/shared";
 import type { Space } from "@lumen/shared/schema/client";
 import { lumen } from "../db/client";
 import { openPdfDoc } from "./pdf";
@@ -108,7 +108,8 @@ async function newPage(space: Space, parentId: string | null, title: string, for
   return id;
 }
 
-const baseName = (name: string) => name.replace(/\.[^.]+$/, "");
+/** A tidy title from the file's name ("_Some_Site.com_My_Book.pdf" → "My Book"). */
+const baseName = (name: string) => titleFromFileName(name);
 
 /** Opens a .docx as a new page (in page view) and keeps the original with it. Returns the page id. */
 export async function openDocx(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper", intent: OpenIntent = "edit"): Promise<string> {
