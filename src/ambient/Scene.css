@@ -421,6 +421,39 @@
     color-mix(in srgb, var(--solid) 9%, transparent) 100%
   );
 }
+/* Forest draws its world behind the glass (mountains and pines), and the frosted page hid most
+   of it. On a page the sheet is a clear window instead, like the
+   Cyberpunk view: the page's own paper as a veil, deep behind the text column, thin in the
+   margins and over the rail. Other sections (Home, Tasks) keep a plain, even tint. */
+.scene-veil {
+  display: none;
+}
+:root[data-scene="forest"] .sheet::before {
+  backdrop-filter: none;
+  mask: none;
+  background-color: color-mix(in srgb, var(--solid) 62%, transparent);
+}
+:root[data-scene="forest"] .sheet[data-window]::before {
+  background-color: color-mix(in srgb, var(--solid) 26%, transparent);
+}
+:root[data-scene="forest"] .scene-veil {
+  --col: max(0px, calc((100% - 760px - var(--scene-rail, 0px)) / 2));
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--solid) 10%, transparent) 0,
+    color-mix(in srgb, var(--solid) 10%, transparent) var(--col),
+    color-mix(in srgb, var(--solid) calc(var(--view-veil, 60%) - 14%), transparent) calc(var(--col) + 56px),
+    color-mix(in srgb, var(--solid) calc(var(--view-veil, 60%) - 14%), transparent) calc(var(--col) + 704px),
+    color-mix(in srgb, var(--solid) 6%, transparent) calc(var(--col) + 790px),
+    transparent 100%
+  );
+}
 .scene-floor {
   position: absolute;
   left: 0;

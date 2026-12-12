@@ -1,3 +1,5 @@
+import { backgroundAvailable, backgroundPrefs, setBackgroundPrefs, type BackgroundPrefs } from "../lib/background";
+import { notify } from "../lib/notify";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { CELEBRATIONS, CELEBRATION_IDS } from "@lumen/shared/calendar";
 import { BirthdayPicker } from "./Calendar";
@@ -30,7 +32,7 @@ import { OPEN_SOURCE, PRIVACY_URL, SOURCE_URL, TERMS_URL, WEATHER_CREDIT } from 
 import { Icon } from "./Icon";
 import { Button, Segmented, TextInput, Toggle, useToast } from "./ui";
 
-export type SettingsSection = "modes" | "account" | "friends" | "ai" | "appearance" | "calendar" | "dictionary" | "environment" | "location" | "data" | "about";
+export type SettingsSection = "modes" | "account" | "friends" | "ai" | "appearance" | "notifications" | "calendar" | "dictionary" | "environment" | "location" | "data" | "about";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: "modes", label: "Lumen for…", icon: "layout-grid" },
@@ -38,6 +40,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: "friends", label: "Friends", icon: "users" },
   { id: "ai", label: "AI connection", icon: "wand-sparkles" },
   { id: "appearance", label: "Appearance", icon: "palette" },
+  ...(backgroundAvailable ? [{ id: "notifications" as const, label: "Notifications", icon: "bell" as const }] : []),
   { id: "calendar", label: "Calendar", icon: "calendar-days" },
   { id: "dictionary", label: "Dictionary", icon: "spell-check" },
   { id: "environment", label: "Sky & mood", icon: "cloud-sun" },
@@ -90,6 +93,7 @@ export function Settings({ initial = "appearance", onClose, onSignIn, onSignedOu
           {section === "ai" && <AiConnection onSignIn={onSignIn} />}
           {section === "dictionary" && <Dictionary />}
           {section === "appearance" && <Appearance />}
+          {section === "notifications" && <NotificationSettings />}
           {section === "calendar" && <CalendarSettings />}
           {section === "environment" && <Environment />}
           {section === "location" && <Location />}
@@ -138,6 +142,43 @@ function ModesSettings() {
         }}
       />
       {error && <p className="mt-3 text-[13px] text-danger">{error}</p>}
+    </>
+  );
+}
+
+// ---- notifications ------------------------------------------------------------------------
+
+function NotificationSettings() {
+  const [prefs, setPrefs] = useState(backgroundPrefs);
+  const [testing, setTesting] = useState(false);
+  const change = (patch: Partial<BackgroundPrefs>) => void setBackgroundPrefs(patch).then(setPrefs);
+  return (
+    <>
+      <Heading title="Notifications">Shares, friend requests and reminders reach you as Windows notifications, even when Lumen&apos;s window is closed.</Heading>
+      <Field label="Keep running when closed" hint="Closing the window leaves Lumen in the tray, by the clock, so notices still arrive. Quit from its tray icon.">
+        <Toggle checked={prefs.keep} onChange={(keep) => change({ keep })} label="Keep running when closed" />
+      </Field>
+      <Field label="Start with Windows" hint={prefs.keep ? "Lumen starts quietly in the tray when you sign in to this computer." : "Needs Lumen to keep running when closed."}>
+        <div className={prefs.keep ? "" : "pointer-events-none opacity-40"}>
+          <Toggle checked={prefs.keep && prefs.atLogin} onChange={(atLogin) => change({ atLogin })} label="Start with Windows" />
+        </div>
+      </Field>
+      <div className="py-3.5">
+        <div className="text-[14px]">Try it</div>
+        <div className="mt-0.5 mb-2.5 text-[12.5px] text-muted">Sends a notification in ten seconds. Close the window meanwhile to see it arrive.</div>
+        <Button
+          disabled={testing}
+          onClick={() => {
+            setTesting(true);
+            window.setTimeout(() => {
+              setTesting(false);
+              void notify({ title: "Lumen is listening", body: "Notices will reach you like this while Lumen runs in the background." }, { system: true });
+            }, 10_000);
+          }}
+        >
+          {testing ? "Coming in ten seconds…" : "Send a test notification"}
+        </Button>
+      </div>
     </>
   );
 }

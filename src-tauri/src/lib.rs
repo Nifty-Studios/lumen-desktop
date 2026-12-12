@@ -1,3 +1,4 @@
+mod background;
 mod boot;
 mod db;
 mod device;
@@ -10,6 +11,9 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First, so a second launch hands over to the running Lumen before anything starts.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| background::show(app)))
+        .plugin(tauri_plugin_autostart::Builder::new().args([background::HIDDEN]).build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
@@ -27,8 +31,10 @@ pub fn run() {
             app.manage(files::FilesDir(dir.join("files")));
             // While WebView2 starts: read what the first screen will ask for.
             app.manage(boot::Boot::start(app.handle(), &dir));
+            background::setup(app)?;
             Ok(())
         })
+        .on_window_event(background::on_window_event)
         .invoke_handler(tauri::generate_handler![
             db::db_query,
             db::db_batch,
@@ -42,7 +48,9 @@ pub fn run() {
             device::save_file,
             files::file_put,
             files::file_get,
-            reminders::schedule_reminders
+            reminders::schedule_reminders,
+            background::set_background,
+            background::quit_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running Lumen");

@@ -8,8 +8,10 @@ import "@fontsource-variable/fraunces";
 import App from "./App";
 import "./index.css";
 import { startQuietTyping } from "./ambient/quiet";
+import { applyBackground } from "./lib/background";
 
 startQuietTyping();
+void applyBackground();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

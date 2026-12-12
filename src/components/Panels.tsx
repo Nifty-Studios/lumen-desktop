@@ -48,12 +48,15 @@ interface NotesProps {
   role: Role | undefined;
   currentId: string | null;
   onOpen: (id: string) => void;
+  /** Where an opened file goes (a Word file is a document: it opens in Documents). */
+  onOpenFile?: (id: string) => void;
   onSwitchSpace: (id: string) => void;
 }
 
-/** The Notes side panel: the workspace's pages (projects live under Writing), shared pages, the trash. */
-export function NotesPanel({ space, role, currentId, onOpen, onSwitchSpace }: NotesProps) {
-  const tree = (useLive(() => pageTree(space), [space]) ?? []).filter((n) => !n.page.format.project);
+/** The Notes side panel: the workspace's pages (projects live under Writing, documents under
+ * Documents), shared pages, the trash. */
+export function NotesPanel({ space, role, currentId, onOpen, onOpenFile, onSwitchSpace }: NotesProps) {
+  const tree = (useLive(() => pageTree(space), [space]) ?? []).filter((n) => !n.page.format.project && !n.page.format.document);
   const trash = useLive(trashedPages, []) ?? [];
   const shared = useLive(async () => {
     const pages = await sharedPages();
@@ -71,7 +74,7 @@ export function NotesPanel({ space, role, currentId, onOpen, onSwitchSpace }: No
       <div className="px-2.5 pb-1">
         <SpaceSwitcher space={space} role={role} onSwitch={onSwitchSpace} />
         {editable && <Row icon="plus" label="New page" hint={<Kbd>Ctrl N</Kbd>} onClick={() => createPage(space, null).then(onOpen)} />}
-        {editable && <OpenFilesButton space={space} onOpen={onOpen} />}
+        {editable && <OpenFilesButton space={space} onOpen={onOpenFile ?? onOpen} />}
       </div>
       <nav className="flex-1 overflow-y-auto px-2.5 pb-3">
         <PanelHeading
@@ -358,11 +361,43 @@ function dropPage(dragId: string, target: { id: string; parentId: string | null 
   void (where === "inside" ? movePage(dragId, target.id) : movePage(dragId, target.parentId, dropAt(target.id, where))).catch(() => {});
 }
 
+// Which pages and groups are folded open in the sidebar, kept on this device so they come back
+// the way they were left after Lumen is closed. Only the ones that differ from the default are kept.
+const FOLD_KEY = "lumen.sidebarOpen";
+let folds: Record<string, boolean> | undefined;
+function readFolds(): Record<string, boolean> {
+  if (!folds) {
+    try {
+      folds = JSON.parse(localStorage.getItem(FOLD_KEY) ?? "{}") as Record<string, boolean>;
+    } catch {
+      folds = {};
+    }
+  }
+  return folds;
+}
+/** Open/closed state for a sidebar row that survives restarts. */
+function useFold(id: string, fallback: boolean) {
+  const [open, setOpenState] = useState(() => readFolds()[id] ?? fallback);
+  const setOpen = (next: boolean | ((v: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(open) : next;
+    setOpenState(value);
+    const all = readFolds();
+    if (value === fallback) delete all[id];
+    else all[id] = value;
+    try {
+      localStorage.setItem(FOLD_KEY, JSON.stringify(all));
+    } catch {
+      /* full storage: the fold just won't be remembered */
+    }
+  };
+  return [open, setOpen] as const;
+}
+
 /** A group: a collapsible section header over its pages. Double-click the name to rename it. */
 function GroupItem({ node, ctx }: { node: PageNode; ctx: TreeCtx }) {
   const { space, editable, onOpen } = ctx;
   const { page, children } = node;
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useFold(node.page.id, true);
   const [naming, setNaming] = useState(pageTitle(page) === "New group" && editable);
   const { props, over } = useDragRow({
     id: page.id,
@@ -432,7 +467,7 @@ function GroupItem({ node, ctx }: { node: PageNode; ctx: TreeCtx }) {
 function TreeItem({ node, depth, parentId, ctx, fixed }: { node: PageNode; depth: number; parentId: string | null; ctx: TreeCtx; fixed?: boolean }) {
   const { space, editable, currentId, onOpen } = ctx;
   const { theme } = useAmbient();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFold(node.page.id, false);
   const [moving, setMoving] = useState<HTMLElement | null>(null);
   const { page, children } = node;
   const icon = resolveIcon(page.format.icon);

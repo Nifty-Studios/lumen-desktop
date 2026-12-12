@@ -44,6 +44,8 @@ interface Props {
   /** After each save reaches the database. */
   onSaved?: () => void;
   placeholder?: string;
+  /** The formatting bar over selected text. Documents turn it off: their ribbon does that job. */
+  toolbar?: boolean;
 }
 
 /** Images are stored in the page (no file storage yet), so large photos are scaled down first. */
@@ -88,7 +90,7 @@ export const Editor = memo(EditorInner, (a, b) => {
   return true;
 });
 
-function EditorInner({ page, session, editable, onReady, onWords, onSaved, placeholder }: Props) {
+function EditorInner({ page, session, editable, onReady, onWords, onSaved, placeholder, toolbar = true }: Props) {
   const { blocks } = session;
   const { theme, settings } = useAmbient();
   const spell = useRef<SpellcheckHandle>(undefined);
@@ -239,7 +241,7 @@ function EditorInner({ page, session, editable, onReady, onWords, onSaved, place
         suggestionMenuComponent={SlashMenu}
         onItemClick={(item) => item.onItemClick()}
       />
-      <WordToolbar />
+      {toolbar && <WordToolbar />}
     </BlockNoteView>
       {notes.card}
       {cites.picker}

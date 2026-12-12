@@ -300,6 +300,14 @@ export function ScenePage({ rail = true }: { rail?: boolean }) {
     sheet?.style.setProperty("--scene-rail", showRail ? `${railWidth}px` : "0px");
     return () => void sheet?.style.removeProperty("--scene-rail");
   }, [showRail, railWidth]);
+  // A page's sheet is a window onto the theme's backdrop in the themes that draw one behind the
+  // glass (Scene.css: Forest): no frost, and a veil (.scene-veil) only behind
+  // the words. Set on the sheet itself so only it restyles.
+  useLayoutEffect(() => {
+    const sheet = ref.current?.parentElement;
+    sheet?.setAttribute("data-window", "");
+    return () => sheet?.removeAttribute("data-window");
+  }, [scene]);
   const railHeight = showRail ? Math.round(size.h / scale / 20) * 20 : 0;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const railSvg = useMemo(() => (scene && showRail ? sceneRail(scene, look, railHeight).svg : ""), [scene, key, look.sky.join(), railHeight, showRail]);
@@ -325,6 +333,7 @@ export function ScenePage({ rail = true }: { rail?: boolean }) {
   return (
     <>
       {viewSvg && view && <Art key={`${scene}-view`} svg={viewSvg} className="scene scene-view" style={{ width: view.w, height: view.h, ...veilFor(look) }} />}
+      <div className="scene-veil" style={veilFor(look)} />
       <div ref={ref} className="scene-page">
         {floorSvg && <Art key={`${scene}-floor`} svg={floorSvg} className="scene scene-floor" style={{ height: SCENE_FLOOR_HEIGHT }} />}
         {showRail && <Art key={`${scene}-rail`} svg={railSvg} className="scene scene-rail" style={{ width: railWidth }} />}

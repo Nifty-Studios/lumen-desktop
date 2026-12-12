@@ -9,6 +9,11 @@
 //
 // A PDF becomes a page that shows the PDF itself (format.pdf); marks and text edits are kept as
 // data on the page and drawn into a new PDF when it's saved (see sections/pdf).
+//
+// Every file opens in one of two looks (`format.reading`): "theme", shown in the UI as Lumen (the
+// words without the white page, at Lumen's reading size, on the theme; a PDF is converted into
+// real text for it, pdfConvert.ts) or "paper", the original (the white page; a PDF as itself).
+// Lumen is the default. A converted PDF keeps the original, so the look can change any time.
 
 import { BlockNoteEditor, type Block as EditorBlock, type PartialBlock } from "@blocknote/core";
 import { DEFAULT_LAYOUT } from "@lumen/shared/compile";
@@ -16,6 +21,12 @@ import { lumenSchema } from "@lumen/shared/editor/blocknote";
 import { uuidv7, richText } from "@lumen/shared";
 import type { Space } from "@lumen/shared/schema/client";
 import { lumen } from "../db/client";
+import { openPdfDoc } from "./pdf";
+import { pdfToBlocks, type ConvertProgress } from "./pdfConvert";
+
+/** How an opened file is shown: as Lumen text (on the theme) or as the original pages. */
+export type Look = "lumen" | "paper";
+export const lookToReading = (look: Look) => (look === "lumen" ? "theme" : "paper");
 
 export const OPEN_ACCEPT = ".docx,.pdf,.epub,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -37,8 +48,19 @@ async function shrinkImage(contentType: string, base64: string): Promise<string>
 }
 
 /** Every block (and child) gets an id, so saving can create them. */
-function withIds(blocks: PartialBlock[]): EditorBlock[] {
+export function withIds(blocks: PartialBlock[]): EditorBlock[] {
   return blocks.map((b) => ({ ...b, id: b.id ?? uuidv7(), children: withIds((b.children ?? []) as PartialBlock[]) })) as unknown as EditorBlock[];
+}
+
+let filler: BlockNoteEditor<any, any, any> | undefined;
+/**
+ * Partial blocks (as the PDF converter makes them) made whole: every prop, style and table cell
+ * filled in by Lumen's schema, ready to save. A headless editor, kept for the next time.
+ */
+export function fullBlocks(blocks: PartialBlock[]): EditorBlock[] {
+  filler ??= BlockNoteEditor.create({ schema: lumenSchema });
+  filler.replaceBlocks(filler.document, blocks.length ? (blocks as never) : [{ type: "paragraph" }]);
+  return withIds(filler.document as PartialBlock[]);
 }
 
 /** A Word document's content as editor blocks. */
@@ -72,9 +94,10 @@ async function newPage(space: Space, parentId: string | null, title: string, for
 const baseName = (name: string) => name.replace(/\.[^.]+$/, "");
 
 /** Opens a .docx as a new page (in page view) and keeps the original with it. Returns the page id. */
-export async function openDocx(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }): Promise<string> {
+export async function openDocx(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper"): Promise<string> {
   const { blocks } = await docxToBlocks(file.bytes);
-  const id = await newPage(space, parentId, baseName(file.name), { layout: { ...DEFAULT_LAYOUT, showTitle: false }, icon: { type: "icon", name: "file-text", color: "blue" } });
+  // A Word file is a document: it opens in Documents, with the ribbon.
+  const id = await newPage(space, parentId, baseName(file.name), { document: true, layout: { ...DEFAULT_LAYOUT, showTitle: false }, reading: lookToReading(look), icon: { type: "icon", name: "file-text", color: "blue" } });
   const session = await lumen.openPage(id);
   try {
     await session.save(blocks);
@@ -168,11 +191,11 @@ export async function epubToBlocks(bytes: Uint8Array): Promise<{ title: string; 
 }
 
 /** Opens an .epub as a new page (in page view, on paper) and keeps the original. Returns the page id. */
-export async function openEpub(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }): Promise<string> {
+export async function openEpub(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper"): Promise<string> {
   const { title, author, blocks } = await epubToBlocks(file.bytes);
   const id = await newPage(space, parentId, title || baseName(file.name), {
     layout: { ...DEFAULT_LAYOUT, showTitle: false },
-    reading: "paper",
+    reading: lookToReading(look),
     book: { author },
     icon: { type: "icon", name: "book-open", color: "purple" },
   });
@@ -187,19 +210,58 @@ export async function openEpub(space: Space, parentId: string | null, file: { na
   return id;
 }
 
-/** Opens a PDF as a new page that shows it. Returns the page id. */
-export async function openPdf(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }): Promise<string> {
-  const id = await newPage(space, parentId, baseName(file.name), { icon: { type: "icon", name: "file-text", color: "red" } });
+/**
+ * Opens a PDF as a new page that shows it. In the Lumen look its words are converted into the
+ * page too (`onProgress` hears each page). Returns the page id.
+ */
+export async function openPdf(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper", onProgress?: (p: ConvertProgress) => void): Promise<string> {
+  // Converted before the page exists, so a PDF Lumen can't read leaves nothing half-made behind.
+  const blocks = look === "lumen" ? await pdfToBlocks(await openPdfDoc(file.bytes), onProgress).catch(() => null) : null;
+  const id = await newPage(space, parentId, baseName(file.name), { icon: { type: "icon", name: "file-text", color: "red" }, reading: lookToReading(blocks ? "lumen" : "paper") });
   const ref = await lumen.files.add({ spaceId: space.id, blockId: id, name: file.name, type: "application/pdf", data: file.bytes });
   await lumen.store.write([{ table: "block", id, changes: [{ path: ["format", "pdf"], value: { ...ref, mode: "view" } }] }]);
+  if (blocks) await saveConverted(id, blocks);
   return id;
 }
 
-/** Opens either kind of file by its name. */
-export async function openFile(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }): Promise<string> {
-  if (/\.pdf$/i.test(file.name)) return openPdf(space, parentId, file);
-  if (/\.docx$/i.test(file.name)) return openDocx(space, parentId, file);
-  if (/\.epub$/i.test(file.name)) return openEpub(space, parentId, file);
+/** The converted words go into the page; `format.converted` marks it so it's done once. */
+async function saveConverted(pageId: string, blocks: PartialBlock[]) {
+  const session = await lumen.openPage(pageId);
+  try {
+    await session.save(fullBlocks(blocks));
+  } finally {
+    session.close();
+  }
+  await lumen.store.write([{ table: "block", id: pageId, changes: [{ path: ["format", "converted"], value: { at: Date.now(), from: "pdf" } }] }]);
+}
+
+/** Whether a PDF page already holds its words as Lumen text. */
+export const isConverted = (format: Record<string, unknown>) => !!format.converted;
+
+/** Converts an opened PDF (already a page) into Lumen text, e.g. when its look is switched to Lumen. */
+export async function convertPdfPage(pageId: string, onProgress?: (p: ConvertProgress) => void): Promise<void> {
+  const page = await lumen.getBlock(pageId);
+  const ref = page?.format.pdf as unknown as { id: string } | undefined;
+  if (!page || !ref) throw new Error("This page isn't a PDF.");
+  const bytes = await lumen.files.get(ref.id);
+  if (!bytes) throw new Error("The PDF isn't on this device yet. It downloads when you're online and signed in.");
+  await saveConverted(pageId, await pdfToBlocks(await openPdfDoc(bytes), onProgress));
+}
+
+/** Opens any of the three kinds of file by its name, in the look asked for. */
+export async function openFile(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper", onProgress?: (p: ConvertProgress) => void): Promise<string> {
+  if (/\.pdf$/i.test(file.name)) return openPdf(space, parentId, file, look, onProgress);
+  if (/\.docx$/i.test(file.name)) return openDocx(space, parentId, file, look);
+  if (/\.epub$/i.test(file.name)) return openEpub(space, parentId, file, look);
   if (/\.doc$/i.test(file.name)) throw new Error("Old .doc files can't be opened. Save it as .docx in Word first.");
   throw new Error("Lumen opens Word (.docx), PDF and ePub files.");
+}
+
+/** What a page was opened from, for icons and the reading list. */
+export function documentKind(format: Record<string, unknown>): "pdf" | "docx" | "epub" | "page" {
+  if (format.pdf) return "pdf";
+  const src = format.source as { name?: string } | undefined;
+  if (src?.name && /\.epub$/i.test(src.name)) return "epub";
+  if (src?.name && /\.docx$/i.test(src.name)) return "docx";
+  return "page";
 }

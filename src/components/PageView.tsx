@@ -12,8 +12,12 @@ import { Icon } from "./Icon";
 import { IconPicker } from "./IconPicker";
 import { ShareDialog } from "./Share";
 import { readingOf, setReading } from "../lib/reading";
-import { MenuItem, Popover, useToast } from "./ui";
-import { PAGE_SIZES, readLayout, type PageLayout } from "@lumen/shared/compile";
+import { convertPdfPage } from "../lib/openFile";
+import type { ConvertProgress } from "../lib/pdfConvert";
+import { openReader } from "../lib/reader";
+import { LiftingStatus } from "./reader/LiftingWords";
+import { MenuItem, Popover, Segmented, useToast } from "./ui";
+import { readLayout, sheetOf, type PageLayout } from "@lumen/shared/compile";
 import { exportPage, type PageFormat } from "../lib/pageExport";
 import { FindReplace } from "./FindReplace";
 import { PageSetup } from "./PageSetup";
@@ -65,9 +69,11 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
   const [finding, setFinding] = useState<{ replace: boolean } | null>(null);
   const [setup, setSetup] = useState(false);
 
+  // A PDF converted to Lumen text gets its words after the page opened: start again then.
+  const convertedAt = (page?.format.converted as { at?: number } | undefined)?.at ?? 0;
   useEffect(() => {
     openPage(pageId).then(setSession, console.error);
-  }, [pageId]);
+  }, [pageId, convertedAt]);
 
   // Ctrl+F finds, Ctrl+H replaces, Ctrl+P prints (this page only).
   useEffect(() => {
@@ -85,10 +91,21 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
   }, []);
 
   if (!page || !session) return null;
-  const layout = readLayout(page.format);
+  // An opened document in the Lumen look is a page like any other: no white sheet, Lumen's size.
+  const lumenLook = readingOf(page.format as Record<string, unknown>) === "theme" && (!!page.format.pdf || !!readLayout(page.format));
+  const layout = lumenLook ? null : readLayout(page.format);
 
-  // An opened PDF: the PDF itself, with its own tools.
-  if (page.format.pdf)
+  // A PDF in the Lumen look that isn't converted yet: lift its words first.
+  if (page.format.pdf && lumenLook && !page.format.converted)
+    return (
+      <div className="h-full overflow-y-auto">
+        <TopBar page={page} path={path} scrolled={false} readOnly={readOnly} onOpen={onOpen} onSignIn={onSignIn} onShowSidebar={onShowSidebar} onSetup={() => {}} onFind={() => {}} pdf />
+        <ConvertPdf pageId={page.id} readOnly={readOnly} />
+      </div>
+    );
+
+  // An opened PDF on paper: the PDF itself, with its own tools.
+  if (page.format.pdf && !lumenLook)
     return (
       <div ref={scroller} className="h-full overflow-y-auto" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}>
         <TopBar page={page} path={path} scrolled={scrolled} readOnly={readOnly} onOpen={onOpen} onSignIn={onSignIn} onShowSidebar={onShowSidebar} onSetup={() => {}} onFind={() => {}} pdf />
@@ -119,7 +136,7 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
         </div>
       )}
       <div
-        className={layout ? `paper print-area mx-auto my-6${readingOf(page.format as Record<string, unknown>) === "theme" ? " paper-theme" : ""}` : "scene-pad print-area mx-auto max-w-[760px] px-16 pt-10"}
+        className={layout ? "paper print-area mx-auto my-6" : `scene-pad print-area mx-auto max-w-[760px] px-16 pt-10${lumenLook ? " lumen-look" : ""}`}
         style={layout ? paperStyle(layout) : undefined}
         data-header={layout?.header || undefined}
         data-footer={layout ? footerText(layout) : undefined}
@@ -132,7 +149,7 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
         }}
       >
         {layout && !layout.showTitle ? null : <Header page={page} words={words} childCount={children.length} readOnly={readOnly} onEnter={() => editor?.focus()} paper={!!layout} />}
-        <Editor page={page} session={session} editable={!readOnly} onReady={setEditor} onWords={setWords} />
+        <Editor key={convertedAt} page={page} session={session} editable={!readOnly} onReady={setEditor} onWords={setWords} />
         {children.length > 0 && !layout && <PagesInside pages={children} onOpen={onOpen} />}
       </div>
       {layout && children.length > 0 && (
@@ -159,8 +176,8 @@ export function PageView({ pageId, onOpen, onSignIn, onShowSidebar }: Props) {
 const PX = 96; // CSS pixels per inch
 
 /** The page as a sheet of paper: its width, margins, font and spacing; a gap marks each page. */
-function paperStyle(l: PageLayout): React.CSSProperties {
-  const size = PAGE_SIZES[l.size];
+export function paperStyle(l: PageLayout): React.CSSProperties {
+  const size = sheetOf(l.size, l.landscape);
   const pageH = Math.round(size.h * PX);
   return {
     width: Math.round(size.w * PX),
@@ -174,7 +191,7 @@ function paperStyle(l: PageLayout): React.CSSProperties {
   } as React.CSSProperties;
 }
 
-const footerText = (l: PageLayout) => {
+export const footerText = (l: PageLayout) => {
   const f = l.footer ? (l.pageNumbers && !l.footer.includes("{page}") ? `${l.footer}   {page}` : l.footer) : l.pageNumbers ? "{page}" : "";
   return f ? f.replaceAll("{page}", "1") : undefined;
 };
@@ -270,7 +287,16 @@ function TopBar({ page, path, scrolled, readOnly, onOpen, onSignIn, onShowSideba
           <Icon name="eye" size={13} /> Can view
         </span>
       )}
-      {!readOnly && (pdf || readLayout(page.format)) && <ReadingToggle page={page} />}
+      {(pdf || !!page.format.pdf || readLayout(page.format)) && (
+        <button
+          onClick={() => openReader(page.id)}
+          className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted transition-colors hover:bg-hover hover:text-fg"
+          title="Read it full screen"
+        >
+          <Icon name="book-open" size={15} /> Read
+        </button>
+      )}
+      {!readOnly && (pdf || !!page.format.pdf || readLayout(page.format)) && <ReadingToggle page={page} />}
       {lumen.account.available && (
         <button
           onClick={() => setSharing(true)}
@@ -359,17 +385,46 @@ const ago = (ms: number) => {
   return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.round(s / size), unit);
 };
 
-/** White paper or the theme behind an opened document (PDF, Word, ePub) or a page in page view. */
+/** An opened document (PDF, Word, ePub) as Lumen text, or as the original (white pages). */
 function ReadingToggle({ page }: { page: Block }) {
   const reading = readingOf(page.format as Record<string, unknown>);
   return (
-    <button
-      onClick={() => void setReading(page.id, reading === "paper" ? "theme" : "paper")}
-      title={reading === "paper" ? "On white paper. Click to read it on your theme" : "On your theme. Click for white paper"}
-      className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted transition-colors hover:bg-hover hover:text-fg"
-    >
-      <Icon name={reading === "paper" ? "file" : "palette"} size={15} /> {reading === "paper" ? "Paper" : "Theme"}
-    </button>
+    <Segmented
+      value={reading}
+      onChange={(v) => void setReading(page.id, v)}
+      options={[
+        { value: "theme", label: "Lumen", icon: "sparkles" },
+        { value: "paper", label: "Original", icon: "file" },
+      ]}
+    />
+  );
+}
+
+/** A PDF read as Lumen text for the first time: its words are lifted off the pages, with the loader. */
+function ConvertPdf({ pageId, readOnly }: { pageId: string; readOnly: boolean }) {
+  const [progress, setProgress] = useState<ConvertProgress>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    if (readOnly) return;
+    let live = true;
+    convertPdfPage(pageId, (p) => live && setProgress(p)).catch((e) => live && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      live = false;
+    };
+  }, [pageId, readOnly]);
+  return (
+    <div className="grid min-h-[70%] place-items-center px-6 py-10">
+      {readOnly || error ? (
+        <div className="max-w-[420px] text-center">
+          <div className="text-[14px]">{readOnly ? "This PDF hasn't been brought into Lumen yet, and you can only view it." : error}</div>
+          <button onClick={() => void setReading(pageId, "paper")} className="mt-4 rounded-xl bg-accent px-4 py-2 text-[13.5px] font-medium text-accent-fg">
+            Show the original
+          </button>
+        </div>
+      ) : (
+        <LiftingStatus title="Lifting the words off the page" done={progress?.done} pages={progress?.pages} />
+      )}
+    </div>
   );
 }
 

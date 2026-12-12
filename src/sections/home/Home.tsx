@@ -15,6 +15,7 @@ import { Icon } from "../../components/Icon";
 import { PanelHeading, Row, SpaceSwitcher } from "../../components/Panels";
 import { useNav } from "../../shell/nav";
 import type { ShellCtx } from "../../shell/Shell";
+import { ReadingList, useReadingList } from "../../components/reader/ReadingList";
 import { TaskRow } from "../tasks/TaskRow";
 import { useTasks } from "../tasks/Tasks";
 import { GoalRing } from "../writing/GoalRing";
@@ -66,6 +67,7 @@ export function Home({ ctx }: { ctx: ShellCtx }) {
           {modes.tasks && <TodayTasks />}
           <TodayEvents />
           {modes.writing && <WritingCard />}
+          <ContinueReading ctx={ctx} />
           {modes.notes && <RecentPages ctx={ctx} />}
         </div>
       </div>
@@ -187,11 +189,22 @@ function WritingCard() {
   );
 }
 
+/** Documents read lately, to pick up where they were left. Only there once something was read. */
+function ContinueReading({ ctx }: { ctx: ShellCtx }) {
+  const list = useReadingList();
+  if (!list?.length) return null;
+  return (
+    <Card icon="book-open" title="Continue reading" wide>
+      <ReadingList limit={4} onOpen={(id) => ctx.openPage(id)} />
+    </Card>
+  );
+}
+
 function RecentPages({ ctx }: { ctx: ShellCtx }) {
   const { theme } = useAmbient();
   const pages = useLive(async () => {
     const flat: Block[] = [];
-    const walk = (nodes: PageNode[]) => nodes.forEach((n) => (n.page.format.project || n.page.format.group ? walk(n.page.format.group ? n.children : []) : (flat.push(n.page), walk(n.children))));
+    const walk = (nodes: PageNode[]) => nodes.forEach((n) => (n.page.format.project || n.page.format.document || n.page.format.group ? walk(n.page.format.group ? n.children : []) : (flat.push(n.page), walk(n.children))));
     walk(await pageTree(ctx.space));
     return flat.sort((a, b) => b.last_edited_time - a.last_edited_time).slice(0, 6);
   }, [ctx.space]);

@@ -3,7 +3,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
-export type Section = "home" | "tasks" | "notes" | "writing" | "calendar";
+export type Section = "home" | "tasks" | "notes" | "documents" | "writing" | "calendar";
 
 /** Smart task lists (the rest are list ids). */
 export type TaskFilter = "today" | "upcoming" | "inbox" | "notes" | "done" | "all";
@@ -15,7 +15,8 @@ export type View =
   | { section: "notes"; pageId: string | null }
   | { section: "tasks"; list: TaskFilter | string; tag?: string | undefined }
   | { section: "writing"; projectId?: string | undefined; docId?: string | undefined; mode?: WritingMode | undefined }
-  | { section: "calendar" };
+  | { section: "calendar" }
+  | { section: "documents"; docId?: string | undefined };
 
 export const sameView = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b);
 

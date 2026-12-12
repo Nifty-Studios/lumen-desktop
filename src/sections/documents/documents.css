@@ -1,0 +1,52 @@
+/* Documents: the window around the page. The desk behind the paper is the pane's own glass. */
+
+.doc .ribbon {
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--solid) 35%, transparent);
+  box-shadow: 0 12px 26px -22px var(--shadow);
+}
+/* Narrow windows scroll the groups sideways (Shift + wheel), without a bar in the way. */
+.doc .ribbon-body {
+  scrollbar-width: none;
+}
+.doc-desk {
+  position: relative;
+}
+.doc-ruler {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--solid) 55%, transparent), transparent);
+}
+.doc-nav {
+  background: color-mix(in srgb, var(--solid) 30%, transparent);
+}
+.doc-status {
+  background: color-mix(in srgb, var(--solid) 35%, transparent);
+}
+.doc-web .bn-editor {
+  padding-inline: 0;
+}
+.doc-template {
+  box-shadow:
+    0 14px 30px -18px var(--shadow),
+    0 2px 6px -2px var(--shadow);
+}
+.doc-zoom {
+  appearance: none;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--hover);
+}
+.doc-zoom::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Room for the theme's page art: its rail on the right and, with a theme on, its floor below. */
+.doc-room {
+  padding-right: var(--scene-rail, 0px);
+}
+:root[data-scene] .doc-room {
+  padding-bottom: 64px;
+}

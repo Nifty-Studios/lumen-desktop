@@ -14,7 +14,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
@@ -33,6 +33,10 @@ windows = { version = "0.62", features = ["Devices_Geolocation", "Foundation", "
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
+# Lumen keeps running in the tray and starts with the computer, so notices arrive while its
+# window is closed; a second launch shows the running one.
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
 
 # https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -1,0 +1,412 @@
+/* Reading mode and the "lifting the words" loader. */
+
+/* ---- the loader: a white page whose paper melts away under a sparkle, its lines left glowing
+   in the accent, letters floating up off it ---- */
+
+.lw {
+  --lw-t: 3.2s;
+  overflow: visible;
+}
+.lw-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lw-breathe var(--lw-t) ease-in-out infinite;
+}
+.lw-sheet {
+  transform-box: view-box;
+  transform-origin: 120px 92px;
+  animation: lw-float var(--lw-t) ease-in-out infinite;
+}
+/* The swept part (the page turned to Lumen) grows from the left. */
+.lw-sweep {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: lw-sweep var(--lw-t) cubic-bezier(0.55, 0.05, 0.35, 1) infinite;
+}
+.lw-spark {
+  animation: lw-spark var(--lw-t) cubic-bezier(0.55, 0.05, 0.35, 1) infinite;
+}
+.lw-spark-core {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lw-twinkle 0.8s ease-in-out infinite alternate;
+}
+.lw-letter {
+  opacity: 0;
+  animation: lw-rise var(--lw-t) ease-out infinite;
+}
+.lw-line {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: lw-lift var(--lw-t) ease-in-out infinite;
+}
+
+@keyframes lw-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.04);
+  }
+}
+@keyframes lw-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(-1.5deg);
+  }
+}
+@keyframes lw-sweep {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  62% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  84% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+@keyframes lw-spark {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  62% {
+    transform: translate(112px, 0);
+    opacity: 1;
+  }
+  72%,
+  100% {
+    transform: translate(112px, 0);
+    opacity: 0;
+  }
+}
+@keyframes lw-twinkle {
+  from {
+    transform: scale(0.75) rotate(0deg);
+  }
+  to {
+    transform: scale(1.15) rotate(25deg);
+  }
+}
+@keyframes lw-rise {
+  0%,
+  20% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.7);
+  }
+  35% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), -46px) scale(1.1);
+  }
+}
+@keyframes lw-lift {
+  0%,
+  40% {
+    transform: translateY(0);
+  }
+  60% {
+    transform: translateY(-1.5px);
+  }
+  85%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* Still: a page half turned, nothing moving. */
+:root[data-motion="still"] .lw *,
+.lw.lw-still * {
+  animation: none !important;
+}
+:root[data-motion="still"] .lw-sweep,
+.lw.lw-still .lw-sweep {
+  transform: scaleX(0.55);
+}
+:root[data-motion="still"] .lw-spark,
+.lw.lw-still .lw-spark {
+  transform: translate(62px, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lw * {
+    animation: none !important;
+  }
+  .lw-sweep {
+    transform: scaleX(0.55);
+  }
+  .lw-spark {
+    transform: translate(62px, 0);
+  }
+}
+
+.lw-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.lw-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 260ms ease;
+}
+/* Before the page count is known: a soft pulse travelling along. */
+.lw-bar.lw-bar-wait > span {
+  width: 30% !important;
+  animation: lw-wait 1.4s ease-in-out infinite;
+}
+@keyframes lw-wait {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+/* ---- reading mode ---- */
+
+.reader {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  animation: lumen-fade 260ms ease both;
+}
+/* The columns that make the pages. Their width, gap and height are set inline. */
+.reader-flow {
+  column-fill: auto;
+  overflow: visible;
+  orphans: 2;
+  widows: 2;
+  font-size: var(--reader-size, 19px);
+  line-height: 1.66;
+  overflow-wrap: break-word;
+}
+.reader-lumen .reader-flow {
+  color: var(--text);
+  font-family: var(--font-serif);
+}
+/* On white, the same remake as the Lumen look, in dark ink. */
+.reader-paper .reader-flow {
+  color: #1d1d1f;
+  font-family: var(--font-serif);
+}
+/* Lumen's text reads at one size: sizes and fonts set in the original are let go. */
+.reader-flow [data-size],
+.reader-flow [data-font] {
+  font-size: inherit !important;
+  font-family: inherit !important;
+}
+.reader-flow > * {
+  margin: 0 0 0.85em;
+}
+.reader-flow h1,
+.reader-flow h2,
+.reader-flow h3 {
+  font-family: var(--font-serif);
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  break-after: avoid;
+  margin: 1.2em 0 0.5em;
+}
+.reader-flow h1 {
+  font-size: 1.75em;
+}
+.reader-flow h2 {
+  font-size: 1.38em;
+}
+.reader-flow h3 {
+  font-size: 1.14em;
+}
+.reader-flow > :first-child {
+  margin-top: 0;
+}
+.reader-lumen .reader-flow h1,
+.reader-lumen .reader-flow h2,
+.reader-lumen .reader-flow h3 {
+  color: color-mix(in srgb, var(--accent) 45%, var(--text));
+}
+.reader-flow ul,
+.reader-flow ol {
+  padding-left: 1.4em;
+}
+.reader-flow ul {
+  list-style: disc;
+}
+.reader-flow ol {
+  list-style: decimal;
+}
+.reader-flow li {
+  margin: 0.25em 0;
+}
+.reader-lumen .reader-flow li::marker {
+  color: var(--accent);
+}
+.reader-flow img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(var(--reader-h, 600px) - 40px);
+  margin: 0.4em auto;
+  border-radius: 8px;
+  break-inside: avoid;
+}
+.reader-flow figure {
+  break-inside: avoid;
+  margin: 0.6em 0;
+}
+.reader-flow blockquote {
+  margin-left: 0;
+  padding-left: 1em;
+  box-shadow: inset 3px 0 0 var(--accent);
+  font-style: italic;
+}
+.reader-flow pre,
+.reader-flow code {
+  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+  font-size: 0.86em;
+}
+.reader-flow pre {
+  white-space: pre-wrap;
+  padding: 0.8em 1em;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  break-inside: avoid;
+}
+.reader-flow table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86em;
+  break-inside: avoid;
+}
+.reader-flow td,
+.reader-flow th {
+  padding: 0.35em 0.6em;
+  text-align: left;
+  vertical-align: top;
+}
+.reader-flow tr:nth-child(odd) td {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.reader-flow a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 2px;
+}
+.reader-paper .reader-flow a {
+  color: #1a4f9c;
+}
+.reader-flow hr {
+  border: none;
+  height: 1px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* The pages behind the columns: soft glass on the theme, or white paper. */
+.reader-card {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 22px;
+  transition: opacity 200ms;
+}
+.reader-lumen .reader-card {
+  background: color-mix(in srgb, var(--solid) 58%, transparent);
+  backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: 0 30px 70px -40px var(--shadow);
+}
+.reader-paper .reader-card {
+  background: #fff;
+  border-radius: 6px;
+  box-shadow:
+    0 30px 70px -30px rgba(0, 0, 0, 0.45),
+    0 2px 8px -2px rgba(0, 0, 0, 0.2);
+}
+.reader-turn {
+  transition: transform 420ms cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+:root[data-motion="still"] .reader-turn {
+  transition: none;
+}
+
+/* Controls fade away while reading and come back with the mouse. */
+.reader-chrome {
+  transition:
+    opacity 300ms ease,
+    transform 300ms ease;
+}
+.reader[data-idle] .reader-chrome {
+  opacity: 0;
+  pointer-events: none;
+}
+.reader[data-idle] .reader-chrome-top {
+  transform: translateY(-8px);
+}
+.reader[data-idle] .reader-chrome-bottom {
+  transform: translateY(8px);
+}
+.reader[data-idle] {
+  cursor: none;
+}
+.reader-side {
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.reader-side:hover {
+  opacity: 1;
+}
+.reader-range {
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--hover) var(--fill, 0%));
+  outline: none;
+}
+.reader-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 2px 8px var(--shadow);
+  cursor: pointer;
+}
+
+/* While reading, the app's controls and words step aside (kept mounted, so Back returns to the
+   same place), but the window keeps its theme: the sidebar and page glass stay, with every piece
+   of the theme's art and its characters (the knight, the tower, the desk, the city...). Only the
+   icon rail, which holds no art, goes. */
+.shell[data-reading] > .rail {
+  visibility: hidden;
+}
+.shell[data-reading] > :not(.reader) * {
+  visibility: hidden;
+}
+.shell[data-reading] > :not(.reader) :is([class*="scene-"]:not(.scene-pad), .scene, [class*="kd-"]),
+.shell[data-reading] > :not(.reader) :is([class*="scene-"]:not(.scene-pad), .scene, [class*="kd-"]) * {
+  visibility: visible;
+}

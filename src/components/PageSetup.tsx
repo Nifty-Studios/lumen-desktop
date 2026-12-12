@@ -38,6 +38,16 @@ export function PageSetup({ page, onClose }: { page: Block; onClose: () => void 
         <Row label="Paper size">
           <Select value={l.size} options={Object.entries(PAGE_SIZES).map(([v, s]) => ({ value: v as PageLayout["size"], label: s.name }))} onChange={(v) => set({ size: v })} />
         </Row>
+        <Row label="Orientation">
+          <Segmented
+            value={l.landscape ? "landscape" : "portrait"}
+            onChange={(v) => set({ landscape: v === "landscape" })}
+            options={[
+              { value: "portrait", label: "Portrait", icon: "rectangle-vertical" },
+              { value: "landscape", label: "Landscape", icon: "rectangle-horizontal" },
+            ]}
+          />
+        </Row>
         <Row label="Margins">
           <Segmented
             value={preset}

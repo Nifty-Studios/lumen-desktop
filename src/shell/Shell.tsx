@@ -21,8 +21,11 @@ import { session } from "./session";
 import { notify } from "../lib/notify";
 import { startReminders } from "../lib/reminders";
 import { Home, HomePanel } from "../sections/home/Home";
+import { Reader } from "../components/reader/Reader";
+import { openReader, useReaderTarget } from "../lib/reader";
 import { TasksPanel, TasksView } from "../sections/tasks/Tasks";
 import { WritingPanel, WritingView } from "../sections/writing/Writing";
+import { DocumentsPanel, DocumentsView } from "../sections/documents/Documents";
 import { NavProvider, useNav, type View } from "./nav";
 import { defaultView, Rail, SECTION_INFO, useSections } from "./Rail";
 
@@ -65,7 +68,9 @@ function Frame({ space, onPicked }: { space: Space; onPicked: () => void }) {
     (id: string, pane?: 0 | 1) => {
       void (async () => {
         const project = await lumen.writing.projectOf(id).catch(() => undefined);
-        if (project && sections.includes("writing")) nav.go({ section: "writing", projectId: project.id, docId: project.id === id ? undefined : id }, { pane });
+        const block = await lumen.getBlock(id);
+        if (block?.format.document && sections.includes("documents")) nav.go({ section: "documents", docId: id }, { pane });
+        else if (project && sections.includes("writing")) nav.go({ section: "writing", projectId: project.id, docId: project.id === id ? undefined : id }, { pane });
         else nav.go({ section: "notes", pageId: id }, { pane });
       })();
     },
@@ -158,9 +163,21 @@ function Frame({ space, onPicked }: { space: Space; onPicked: () => void }) {
 
   const focused = nav.focus === 1 && nav.split ? nav.split : nav.view;
   const showPanel = panel && focused.section !== "calendar";
+  const reading = useReaderTarget();
 
   return (
-    <div className="relative z-10 flex h-full gap-3 px-3.5 pt-14 pb-3.5">
+    <div className="shell relative z-10 flex h-full gap-3 px-3.5 pt-14 pb-3.5" data-reading={reading ? "" : undefined}>
+      {reading && (
+        <Reader
+          key={reading}
+          pageId={reading}
+          onClose={() => openReader(null)}
+          onEdit={() => {
+            openReader(null);
+            openPage(reading);
+          }}
+        />
+      )}
       <Rail
         onSearch={() => setSearching(true)}
         onSettings={() => setSettings("appearance")}
@@ -233,6 +250,7 @@ function PanelBody({ view, ctx }: { view: View; ctx: ShellCtx }) {
           role={ctx.role}
           currentId={view.pageId}
           onOpen={(id) => nav.go({ section: "notes", pageId: id })}
+          onOpenFile={ctx.openPage}
           onSwitchSpace={ctx.switchSpace}
         />
       );
@@ -240,6 +258,8 @@ function PanelBody({ view, ctx }: { view: View; ctx: ShellCtx }) {
       return <TasksPanel view={view} ctx={ctx} />;
     case "writing":
       return <WritingPanel view={view} ctx={ctx} />;
+    case "documents":
+      return <DocumentsPanel view={view} ctx={ctx} />;
     case "home":
       return <HomePanel ctx={ctx} />;
     default:
@@ -284,6 +304,8 @@ function PaneContent({ view, pane, ctx }: { view: View; pane: 0 | 1; ctx: ShellC
       return <TasksView view={view} ctx={ctx} go={go} />;
     case "writing":
       return <WritingView view={view} ctx={ctx} go={go} pane={pane} />;
+    case "documents":
+      return <DocumentsView view={view} ctx={ctx} />;
     case "notes": {
       // Notes with no page picked yet opens the first one.
       const pageId = view.pageId ?? ctx.space.pages[0];

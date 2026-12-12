@@ -14,6 +14,7 @@ export const SECTION_INFO: Record<Section, { icon: IconName; label: string; key:
   home: { icon: "house", label: "Home", key: "1" },
   tasks: { icon: "circle-check-big", label: "Tasks", key: "2" },
   notes: { icon: "notebook-pen", label: "Notes", key: "3" },
+  documents: { icon: "file-text", label: "Documents", key: "6" },
   writing: { icon: "feather", label: "Writing", key: "4" },
   calendar: { icon: "calendar-days", label: "Calendar", key: "5" },
 };
@@ -22,7 +23,10 @@ export const SECTION_INFO: Record<Section, { icon: IconName; label: string; key:
 export function useSections(): Section[] {
   const modes = useModes();
   const m = modes ?? { tasks: true, notes: true, writing: false };
-  return (["home", "tasks", "notes", "writing", "calendar"] as Section[]).filter((s) => s === "home" || s === "calendar" || m[s as "tasks" | "notes" | "writing"]);
+  // Documents come with Notes or Writing (they're both about writing things down).
+  return (["home", "tasks", "notes", "documents", "writing", "calendar"] as Section[]).filter(
+    (s) => s === "home" || s === "calendar" || (s === "documents" ? m.notes || m.writing : m[s as "tasks" | "notes" | "writing"]),
+  );
 }
 
 interface Props {
@@ -62,6 +66,8 @@ export function defaultView(s: Section) {
       return { section: "tasks" as const, list: "today" };
     case "writing":
       return { section: "writing" as const };
+    case "documents":
+      return { section: "documents" as const };
     default:
       return { section: s } as { section: "home" } | { section: "calendar" };
   }

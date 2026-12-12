@@ -6,8 +6,11 @@ import type { Space } from "@lumen/shared/schema/client";
 import { lumen } from "../db/client";
 import { exportPage } from "../lib/pageExport";
 import { pickFile } from "../lib/files";
-import { openDocx, openFile, OPEN_ACCEPT } from "../lib/openFile";
-import { openPdfDoc, pdfToMarkdown } from "../lib/pdf";
+import { fullBlocks, openDocx, OPEN_ACCEPT } from "../lib/openFile";
+import { openPdfDoc } from "../lib/pdf";
+import { pdfToBlocks } from "../lib/pdfConvert";
+import { openReader } from "../lib/reader";
+import { OpenDocument } from "./reader/OpenDocument";
 import { Icon } from "./Icon";
 import { MenuItem, Popover, useToast } from "./ui";
 import { DEFAULT_LAYOUT } from "@lumen/shared/compile";
@@ -17,6 +20,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: string) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [busy, setBusy] = useState<string>();
+  const [picked, setPicked] = useState<{ name: string; bytes: Uint8Array }>();
   const toast = useToast();
 
   const run = async (label: string, task: () => Promise<void>) => {
@@ -31,10 +35,13 @@ export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: 
     }
   };
 
+  // The file is picked here; how it looks and whether it's read or edited is asked next.
   const open = () =>
     run("Opening…", async () => {
       const file = await pickFile(OPEN_ACCEPT);
-      if (file) onOpen(await openFile(space, null, file));
+      if (!file) return;
+      if (/\.doc$/i.test(file.name)) throw new Error("Old .doc files can't be opened. Save it as .docx in Word first.");
+      setPicked(file);
     });
 
   // PDF → Word: the text becomes an editable page, saved as .docx (the page stays in Notes).
@@ -42,8 +49,9 @@ export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: 
     run("Converting…", async () => {
       const file = await pickFile(".pdf,application/pdf");
       if (!file) return;
-      const md = await pdfToMarkdown(await openPdfDoc(file.bytes));
-      if (!md.trim()) throw new Error("No text found in that PDF (it may be scanned pages).");
+      setBusy("Lifting the words…");
+      const blocks = await pdfToBlocks(await openPdfDoc(file.bytes), (p) => setBusy(`Converting page ${Math.min(p.done + 1, p.pages)} of ${p.pages}…`));
+      if (!blocks.length) throw new Error("No text found in that PDF (it may be scanned pages).");
       const id = await lumen.createPage(space, null);
       await lumen.store.write([
         {
@@ -55,7 +63,12 @@ export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: 
           ],
         },
       ]);
-      await lumen.writeMarkdown(id, md, "replace");
+      const session = await lumen.openPage(id);
+      try {
+        await session.save(fullBlocks(blocks));
+      } finally {
+        session.close();
+      }
       if (await exportPage(id, "docx")) toast("Saved as Word. It's also a page in your notes to edit.", { icon: "file-output" });
       onOpen(id);
     });
@@ -72,6 +85,21 @@ export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: 
 
   return (
     <>
+      {picked && (
+        <OpenDocument
+          space={space}
+          parentId={null}
+          file={picked}
+          onCancel={() => setPicked(undefined)}
+          onError={(m) => toast(m, { tone: "error" })}
+          onDone={(id, mode) => {
+            setPicked(undefined);
+            // Reading opens over everything; the page stays behind it to come back to.
+            onOpen(id);
+            if (mode === "read") openReader(id);
+          }}
+        />
+      )}
       <button
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
         className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-muted transition-colors hover:bg-hover hover:text-fg"

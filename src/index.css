@@ -87,6 +87,9 @@
   width: 10px;
   height: 10px;
 }
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 ::-webkit-scrollbar-track {
   background: transparent;
 }
@@ -589,4 +592,12 @@
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   border-radius: 4px;
   padding: 0 2px;
+}
+
+/* An opened Word, ePub or PDF in the Lumen look: one reading size and font, whatever the original
+   set (the marks are kept for the original look and for exports). */
+.lumen-look .bn-editor [data-size],
+.lumen-look .bn-editor [data-font] {
+  font-size: inherit !important;
+  font-family: inherit !important;
 }
