@@ -102,6 +102,8 @@ export async function invoke<T>(cmd: string, args?: Args, options?: Options): Pr
       const sp = await speller(a.variant as SpellingVariant);
       return sp.suggest(a.word as string, (a.max as number) ?? 6) as T;
     }
+    case "opened_take":
+      return [] as T; // files opened with Lumen from the system: only the installed app
     case "schedule_reminders":
       return 0 as T; // browsers can't wake a closed tab: reminders show while Lumen is open
     case "device_location":

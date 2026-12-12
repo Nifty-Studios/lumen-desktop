@@ -26,6 +26,23 @@ import { pdfToBlocks, type ConvertProgress } from "./pdfConvert";
 
 /** How an opened file is shown: as Lumen text (on the theme) or as the original pages. */
 export type Look = "lumen" | "paper";
+/**
+ * Why a file is opened: to read it (it goes to the reading library, `format.library`, which Notes
+ * leaves out), to edit it as a document (Documents, on white paper), or to mark up a PDF's own
+ * pages (PdfView, also in Documents).
+ */
+export type OpenIntent = "read" | "edit" | "markup";
+
+/** A PDF with no text in it (scanned pages): it can be read or marked up, not edited as text. */
+export class NoTextError extends Error {
+  constructor() {
+    super("This PDF is pictures of pages (scanned), with no text to edit.");
+  }
+}
+
+/** What each intent adds to the new page's format. */
+const intentFormat = (intent: OpenIntent): Record<string, unknown> =>
+  intent === "read" ? { library: true } : { document: true };
 export const lookToReading = (look: Look) => (look === "lumen" ? "theme" : "paper");
 
 export const OPEN_ACCEPT = ".docx,.pdf,.epub,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -94,10 +111,14 @@ async function newPage(space: Space, parentId: string | null, title: string, for
 const baseName = (name: string) => name.replace(/\.[^.]+$/, "");
 
 /** Opens a .docx as a new page (in page view) and keeps the original with it. Returns the page id. */
-export async function openDocx(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper"): Promise<string> {
+export async function openDocx(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper", intent: OpenIntent = "edit"): Promise<string> {
   const { blocks } = await docxToBlocks(file.bytes);
-  // A Word file is a document: it opens in Documents, with the ribbon.
-  const id = await newPage(space, parentId, baseName(file.name), { document: true, layout: { ...DEFAULT_LAYOUT, showTitle: false }, reading: lookToReading(look), icon: { type: "icon", name: "file-text", color: "blue" } });
+  const id = await newPage(space, parentId, baseName(file.name), {
+    ...intentFormat(intent),
+    layout: { ...DEFAULT_LAYOUT, showTitle: false },
+    reading: lookToReading(intent === "edit" ? "paper" : look),
+    icon: { type: "icon", name: "file-text", color: "blue" },
+  });
   const session = await lumen.openPage(id);
   try {
     await session.save(blocks);
@@ -191,11 +212,12 @@ export async function epubToBlocks(bytes: Uint8Array): Promise<{ title: string; 
 }
 
 /** Opens an .epub as a new page (in page view, on paper) and keeps the original. Returns the page id. */
-export async function openEpub(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper"): Promise<string> {
+export async function openEpub(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper", intent: OpenIntent = "read"): Promise<string> {
   const { title, author, blocks } = await epubToBlocks(file.bytes);
   const id = await newPage(space, parentId, title || baseName(file.name), {
+    ...intentFormat(intent),
     layout: { ...DEFAULT_LAYOUT, showTitle: false },
-    reading: lookToReading(look),
+    reading: lookToReading(intent === "edit" ? "paper" : look),
     book: { author },
     icon: { type: "icon", name: "book-open", color: "purple" },
   });
@@ -214,10 +236,20 @@ export async function openEpub(space: Space, parentId: string | null, file: { na
  * Opens a PDF as a new page that shows it. In the Lumen look its words are converted into the
  * page too (`onProgress` hears each page). Returns the page id.
  */
-export async function openPdf(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper", onProgress?: (p: ConvertProgress) => void): Promise<string> {
+export async function openPdf(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper", onProgress?: (p: ConvertProgress) => void, intent: OpenIntent = "read"): Promise<string> {
   // Converted before the page exists, so a PDF Lumen can't read leaves nothing half-made behind.
-  const blocks = look === "lumen" ? await pdfToBlocks(await openPdfDoc(file.bytes), onProgress).catch(() => null) : null;
-  const id = await newPage(space, parentId, baseName(file.name), { icon: { type: "icon", name: "file-text", color: "red" }, reading: lookToReading(blocks ? "lumen" : "paper") });
+  const wantText = intent === "edit" || (intent === "read" && look === "lumen");
+  const blocks = wantText ? await pdfToBlocks(await openPdfDoc(file.bytes), onProgress).catch(() => null) : null;
+  if (intent === "edit") {
+    // Edited as a document: its words on white paper in Documents, the PDF kept as the source.
+    if (!blocks?.length) throw new NoTextError();
+    const id = await newPage(space, parentId, baseName(file.name), { ...intentFormat(intent), layout: { ...DEFAULT_LAYOUT, showTitle: false }, reading: "paper", icon: { type: "icon", name: "file-text", color: "red" } });
+    const ref = await lumen.files.add({ spaceId: space.id, blockId: id, name: file.name, type: "application/pdf", data: file.bytes });
+    await lumen.store.write([{ table: "block", id, changes: [{ path: ["format", "source"], value: { ...ref } }] }]);
+    await saveConverted(id, blocks);
+    return id;
+  }
+  const id = await newPage(space, parentId, baseName(file.name), { ...intentFormat(intent), icon: { type: "icon", name: "file-text", color: "red" }, reading: lookToReading(blocks ? "lumen" : "paper") });
   const ref = await lumen.files.add({ spaceId: space.id, blockId: id, name: file.name, type: "application/pdf", data: file.bytes });
   await lumen.store.write([{ table: "block", id, changes: [{ path: ["format", "pdf"], value: { ...ref, mode: "view" } }] }]);
   if (blocks) await saveConverted(id, blocks);
@@ -248,11 +280,16 @@ export async function convertPdfPage(pageId: string, onProgress?: (p: ConvertPro
   await saveConverted(pageId, await pdfToBlocks(await openPdfDoc(bytes), onProgress));
 }
 
-/** Opens any of the three kinds of file by its name, in the look asked for. */
-export async function openFile(space: Space, parentId: string | null, file: { name: string; bytes: Uint8Array }, look: Look = "paper", onProgress?: (p: ConvertProgress) => void): Promise<string> {
-  if (/\.pdf$/i.test(file.name)) return openPdf(space, parentId, file, look, onProgress);
-  if (/\.docx$/i.test(file.name)) return openDocx(space, parentId, file, look);
-  if (/\.epub$/i.test(file.name)) return openEpub(space, parentId, file, look);
+/** Opens any of the three kinds of file by its name, for reading (in a look), editing or marking up. */
+export async function openFile(
+  space: Space,
+  parentId: string | null,
+  file: { name: string; bytes: Uint8Array },
+  { look = "paper", intent = "read", onProgress }: { look?: Look; intent?: OpenIntent; onProgress?: (p: ConvertProgress) => void } = {},
+): Promise<string> {
+  if (/\.pdf$/i.test(file.name)) return openPdf(space, parentId, file, intent === "markup" ? "paper" : look, onProgress, intent);
+  if (/\.docx$/i.test(file.name)) return openDocx(space, parentId, file, look, intent === "markup" ? "edit" : intent);
+  if (/\.epub$/i.test(file.name)) return openEpub(space, parentId, file, look, intent === "markup" ? "read" : intent);
   if (/\.doc$/i.test(file.name)) throw new Error("Old .doc files can't be opened. Save it as .docx in Word first.");
   throw new Error("Lumen opens Word (.docx), PDF and ePub files.");
 }

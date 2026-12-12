@@ -3,6 +3,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { IconName } from "@lumen/shared/icons";
+import { LEGACY_MODES, modeOn } from "@lumen/shared/client";
 import { lumen } from "../db/client";
 import { useAccount, useModes } from "../data/hooks";
 import { Icon } from "../components/Icon";
@@ -15,18 +16,17 @@ export const SECTION_INFO: Record<Section, { icon: IconName; label: string; key:
   tasks: { icon: "circle-check-big", label: "Tasks", key: "2" },
   notes: { icon: "notebook-pen", label: "Notes", key: "3" },
   documents: { icon: "file-text", label: "Documents", key: "6" },
+  reading: { icon: "library", label: "Reading", key: "7" },
   writing: { icon: "feather", label: "Writing", key: "4" },
   calendar: { icon: "calendar-days", label: "Calendar", key: "5" },
 };
 
-/** Sections to show, in rail order. Home and Calendar are always there. */
+/** Sections to show, in rail order: Home and Calendar always, the rest as ticked. */
 export function useSections(): Section[] {
   const modes = useModes();
-  const m = modes ?? { tasks: true, notes: true, writing: false };
-  // Documents come with Notes or Writing (they're both about writing things down).
-  return (["home", "tasks", "notes", "documents", "writing", "calendar"] as Section[]).filter(
-    (s) => s === "home" || s === "calendar" || (s === "documents" ? m.notes || m.writing : m[s as "tasks" | "notes" | "writing"]),
-  );
+  const m = modes ?? LEGACY_MODES;
+  // Answers from before 2.3: Documents come with Notes or Writing, Reading is on (modeOn).
+  return (["home", "tasks", "notes", "documents", "reading", "writing", "calendar"] as Section[]).filter((s) => s === "home" || s === "calendar" || modeOn(m, s));
 }
 
 interface Props {
@@ -68,6 +68,8 @@ export function defaultView(s: Section) {
       return { section: "writing" as const };
     case "documents":
       return { section: "documents" as const };
+    case "reading":
+      return { section: "reading" as const };
     default:
       return { section: s } as { section: "home" } | { section: "calendar" };
   }

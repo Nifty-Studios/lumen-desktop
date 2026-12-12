@@ -5,6 +5,7 @@ import { moodOf, type ClockFormat } from "@lumen/shared/ambient";
 import type { IconName } from "@lumen/shared/icons";
 import { Icon } from "../components/Icon";
 import { useAmbient } from "./AmbientProvider";
+import { sceneOf } from "@lumen/shared/scenes";
 
 function useNow(stepMs: number) {
   const [now, setNow] = useState(() => new Date());
@@ -48,7 +49,7 @@ export function weatherIcon(precip: string, storm: boolean, fog: number, clouds:
 }
 
 export function Clock({ onOpenSky }: { onOpenSky: () => void }) {
-  const { sky, settings, celebration } = useAmbient();
+  const { sky, settings, celebration, shuffle } = useAmbient();
   const now = useNow(1000 * 15);
   const { time, period } = timeParts(now, settings.clock);
   const date = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
@@ -91,11 +92,13 @@ export function Clock({ onOpenSky }: { onOpenSky: () => void }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate">
-            {custom ? (mood?.name ?? "Custom sky") : sky.label}
-            {temp && !custom && <span className="text-muted"> · {temp}</span>}
+            {shuffle ? `Shuffle · ${shuffle.scene ? (sceneOf(shuffle.scene)?.name ?? "") : "Just the sky"}` : custom ? (mood?.name ?? "Custom sky") : sky.label}
+            {temp && !custom && !shuffle && <span className="text-muted"> · {temp}</span>}
           </span>
           <span className="block truncate text-[12px] text-muted">
-            {custom
+            {shuffle
+              ? `${sky.label} · changes in ${Math.max(1, Math.round((shuffle.until - now.getTime()) / 60_000))} min`
+              : custom
               ? "Mood · tap to change"
               : [settings.location?.label, next && `${next.label} ${timeParts(new Date(next.at), settings.clock).time}`].filter(Boolean).join(" · ") || "Live sky"}
           </span>

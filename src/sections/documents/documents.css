@@ -42,11 +42,3 @@
   border-radius: 50%;
   background: var(--accent);
 }
-
-/* Room for the theme's page art: its rail on the right and, with a theme on, its floor below. */
-.doc-room {
-  padding-right: var(--scene-rail, 0px);
-}
-:root[data-scene] .doc-room {
-  padding-bottom: 64px;
-}

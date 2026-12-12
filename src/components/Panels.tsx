@@ -23,7 +23,6 @@ import {
   type PageNode,
 } from "../data/workspace";
 import { MoveMenu } from "./MoveMenu";
-import { OpenFilesButton } from "./OpenFiles";
 import { useAmbient } from "../ambient/AmbientProvider";
 import { ScenePerch } from "../ambient/Scene";
 import { DropMarker, dropAt, useDragRow, type DropWhere } from "../shell/dnd";
@@ -48,15 +47,14 @@ interface NotesProps {
   role: Role | undefined;
   currentId: string | null;
   onOpen: (id: string) => void;
-  /** Where an opened file goes (a Word file is a document: it opens in Documents). */
-  onOpenFile?: (id: string) => void;
   onSwitchSpace: (id: string) => void;
 }
 
 /** The Notes side panel: the workspace's pages (projects live under Writing, documents under
- * Documents), shared pages, the trash. */
-export function NotesPanel({ space, role, currentId, onOpen, onOpenFile, onSwitchSpace }: NotesProps) {
-  const tree = (useLive(() => pageTree(space), [space]) ?? []).filter((n) => !n.page.format.project && !n.page.format.document);
+ * Documents, files opened to read under Reading), shared pages, the trash. Files are opened from
+ * Home. */
+export function NotesPanel({ space, role, currentId, onOpen, onSwitchSpace }: NotesProps) {
+  const tree = (useLive(() => pageTree(space), [space]) ?? []).filter((n) => !n.page.format.project && !n.page.format.document && !n.page.format.library);
   const trash = useLive(trashedPages, []) ?? [];
   const shared = useLive(async () => {
     const pages = await sharedPages();
@@ -74,7 +72,6 @@ export function NotesPanel({ space, role, currentId, onOpen, onOpenFile, onSwitc
       <div className="px-2.5 pb-1">
         <SpaceSwitcher space={space} role={role} onSwitch={onSwitchSpace} />
         {editable && <Row icon="plus" label="New page" hint={<Kbd>Ctrl N</Kbd>} onClick={() => createPage(space, null).then(onOpen)} />}
-        {editable && <OpenFilesButton space={space} onOpen={onOpenFile ?? onOpen} />}
       </div>
       <nav className="flex-1 overflow-y-auto px-2.5 pb-3">
         <PanelHeading

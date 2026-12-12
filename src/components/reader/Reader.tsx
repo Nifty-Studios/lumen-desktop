@@ -1,6 +1,10 @@
-// Reading mode: the window empties to the sky and the document, nothing else. Paged like a book
+// Reading mode, in the Reading section: the document over the theme, inside the page's glass
+// (left of the theme's art and above its floor), with the section's panel beside it; Full screen
+// empties the window to the sky, the theme and the document, nothing else. Paged like a book
 // (two pages side by side when there's room), turned with the arrow keys, a click on either
-// side, the wheel or the slider. The controls fade while reading and come back with the mouse.
+// side, the wheel or the slider. The controls fade while reading and come back with the mouse;
+// the settings button in the corner stays (look, text size, spacing, typeface, pages, theme,
+// light or dark), so nothing needs leaving the book to change.
 //
 // Two looks, the same as the page's own (`format.reading`):
 // - Lumen: the words on soft glass in the theme's colours, at a size the reader picks (a PDF is
@@ -11,6 +15,7 @@
 // top of the recent list; opening it again goes back there.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { lumen } from "../../db/client";
 import { useLive } from "../../data/hooks";
@@ -22,24 +27,35 @@ import { readingOf, setReading } from "../../lib/reading";
 import type { ConvertProgress } from "../../lib/pdfConvert";
 import { Icon } from "../Icon";
 import { Popover, Segmented } from "../ui";
+import { SCENES, type SceneId } from "@lumen/shared/scenes";
+import { useAmbient } from "../../ambient/AmbientProvider";
 import { LiftingStatus } from "./LiftingWords";
 import "./reader.css";
 
 const SIZE_KEY = "lumen.readerSize";
+const LEADING_KEY = "lumen.readerLeading";
+const FONT_KEY = "lumen.readerFont";
+/** Line spacing for Lumen's text. */
+const LEADINGS = { snug: 1.45, comfy: 1.66, airy: 1.9 } as const;
+type Leading = keyof typeof LEADINGS;
+/** Typefaces for Lumen's text. */
+const FONTS = { serif: "var(--font-serif)", sans: "var(--font-sans)" } as const;
+type Face = keyof typeof FONTS;
 /** The theme's floor along the bottom of the page (Scene.tsx SCENE_FLOOR_HEIGHT), kept clear. */
 const FLOOR = 64;
 
 /**
- * Where the reading pages go: inside the page's glass, left of the theme's art on its right and
- * above its floor, so the theme stays whole around the words. The whole window if there's no page.
+ * Where the reading pages go: inside the page's glass (`sheet`, the pane the reader is in), left
+ * of the theme's art on its right and above its floor, so the theme stays whole around the words.
+ * The whole window if there's no page.
  */
-function useFrame() {
+function useFrame(anchor: HTMLElement | null) {
   const measure = () => {
-    const sheet = document.querySelector<HTMLElement>("main.sheet");
+    const sheet = anchor?.closest<HTMLElement>("main.sheet") ?? document.querySelector<HTMLElement>("main.sheet");
     if (!sheet) return { left: 0, top: 48, width: window.innerWidth, height: window.innerHeight - 48 };
     const r = sheet.getBoundingClientRect();
     const rail = parseFloat(sheet.style.getPropertyValue("--scene-rail")) || 0;
-    const floor = document.querySelector(".shell .scene-floor") ? FLOOR : 0;
+    const floor = sheet.querySelector(".scene-floor") ? FLOOR : 0;
     return { left: r.left, top: r.top, width: Math.max(320, r.width - rail), height: Math.max(320, r.height - floor) };
   };
   const [frame, setFrame] = useState(measure);
@@ -51,7 +67,7 @@ function useFrame() {
       });
     update();
     const ro = new ResizeObserver(update);
-    const sheet = document.querySelector("main.sheet");
+    const sheet = anchor?.closest("main.sheet") ?? document.querySelector("main.sheet");
     if (sheet) ro.observe(sheet);
     window.addEventListener("resize", update);
     // The theme's art sets its width a moment after it draws.
@@ -61,7 +77,8 @@ function useFrame() {
       window.removeEventListener("resize", update);
       window.clearInterval(t);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchor]);
   return frame;
 }
 const SIZES = [15, 16.5, 18, 19.5, 21, 23, 25.5, 28];
@@ -73,6 +90,7 @@ const PAPER_TEXT_KEY = "lumen.readerPaperText";
 
 interface Props {
   pageId: string;
+  /** Back to the Reading section's start. */
   onClose: () => void;
   onEdit: () => void;
 }
@@ -88,7 +106,19 @@ interface Spot {
   per: number;
 }
 
-export function Reader({ pageId, onClose, onEdit }: Props) {
+export function Reader(props: Props) {
+  // The reader is drawn over the window (fixed, from the shell) and placed on its pane's glass:
+  // this empty box in the pane says which pane that is.
+  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
+  const shell = anchor?.closest<HTMLElement>(".shell") ?? null;
+  return (
+    <div ref={setAnchor} className="absolute inset-0" aria-hidden>
+      {anchor && shell && createPortal(<ReaderOver {...props} anchor={anchor} shell={shell} />, shell)}
+    </div>
+  );
+}
+
+function ReaderOver({ pageId, onClose, onEdit, anchor, shell }: Props & { anchor: HTMLElement; shell: HTMLElement }) {
   const page = useLive(() => getBlock(pageId), [pageId]);
   const saved = useLive(async () => (await lumen.reading.get(pageId)) ?? null, [pageId]);
   const format = (page?.format ?? {}) as Record<string, unknown>;
@@ -102,10 +132,32 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
   const [contents, setContents] = useState<HTMLElement | null>(null);
   const [headings, setHeadings] = useState<{ text: string; level: number; view: number }[]>([]);
   const jump = useRef<(view: number) => void>(() => {});
-  const frame = useFrame();
+  const frame = useFrame(anchor);
+  // Full screen: the app's controls and words step aside, the theme stays (reader.css).
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!full) return;
+    shell.dataset.reading = "";
+    return () => void delete shell.dataset.reading;
+  }, [full, shell]);
   const [flow, setFlowState] = useState<Flowing>(() => (localStorage.getItem(FLOW_KEY) === "scroll" ? "scroll" : "pages"));
   const [paperText, setPaperTextState] = useState(() => localStorage.getItem(PAPER_TEXT_KEY) === "1");
-  const [layoutMenu, setLayoutMenu] = useState<HTMLElement | null>(null);
+  const [settings, setSettings] = useState<HTMLElement | null>(null);
+  const [leading, setLeadingState] = useState<Leading>(() => {
+    const v = localStorage.getItem(LEADING_KEY);
+    return v === "snug" || v === "airy" ? v : "comfy";
+  });
+  const [face, setFaceState] = useState<Face>(() => (localStorage.getItem(FONT_KEY) === "sans" ? "sans" : "serif"));
+  const setLeading = (v: Leading) => {
+    setLeadingState(v);
+    localStorage.setItem(LEADING_KEY, v);
+  };
+  const setFace = (v: Face) => {
+    setFaceState(v);
+    localStorage.setItem(FONT_KEY, v);
+  };
+  /** What the text's pages depend on besides its size: counted again when it changes. */
+  const typo = `${leading}|${face}`;
   const setFlow = (f: Flowing) => {
     setFlowState(f);
     localStorage.setItem(FLOW_KEY, f);
@@ -161,7 +213,13 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
     let wheelAt = 0;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof Element && e.target.closest("input,textarea,[contenteditable=true]")) return;
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        // An open panel closes first (its own Esc), then full screen, then the book.
+        if (settings || contents) return;
+        return void (full ? setFull(false) : onClose());
+      }
+      // Keys typed in the side panel (a search box, a list) are theirs.
+      if (!full && e.target instanceof Element && e.target.closest("aside") ) return;
       else if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && !e.shiftKey)) turn(1);
       else if (e.key === "ArrowLeft" || e.key === "PageUp" || (e.key === " " && e.shiftKey)) turn(-1);
       else if (e.key === "Home") jump.current(0);
@@ -173,6 +231,8 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
     };
     const onWheel = (e: WheelEvent) => {
       if (e.target instanceof Element && e.target.closest(".reader-scroll")) return;
+      // Only the wheel over the pages turns them (the side panel scrolls itself).
+      if (!(e.target instanceof Element && e.target.closest(".reader-frame"))) return;
       const now = Date.now();
       if (now - wheelAt < 380 || Math.abs(e.deltaY) < 8) return;
       wheelAt = now;
@@ -192,7 +252,7 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
     localStorage.setItem(SIZE_KEY, String(next));
   };
 
-  if (!page || saved === undefined) return <div className="reader" />;
+  if (!page || saved === undefined) return <div className="reader" data-full={full || undefined} />;
 
   // Words laid out by Lumen (on the theme, or on white): everything but a PDF's printed pages.
   const asText = look === "lumen" || !isPdf || paperText;
@@ -206,8 +266,13 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
   const start = saved && saved.look === look ? saved : null;
 
   return (
-    <div className={`reader reader-${look}`} data-idle={idle || undefined}>
-      <div className="absolute" style={frame}>
+    <div
+      className={`reader reader-${look}`}
+      data-idle={idle || undefined}
+      data-full={full || undefined}
+      style={{ ["--reader-leading" as string]: String(LEADINGS[leading]), ["--reader-font" as string]: FONTS[face] }}
+    >
+      <div className="reader-frame absolute" style={frame}>
       {needsConverting ? (
         <Converting pageId={pageId} onBack={onClose} onOriginal={toOriginal} />
       ) : !asText ? (
@@ -217,9 +282,9 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
           <PdfPages key="pdf-pages" page={page.format.pdf as unknown as { id: string }} start={start} onSpot={setSpot} jumpRef={jump} />
         )
       ) : flow === "scroll" ? (
-        <TextScroll key="text-scroll" pageId={pageId} version={page.last_edited_time} size={SIZES[sizeIndex]!} start={start} onSpot={setSpot} jumpRef={jump} onHeadings={setHeadings} />
+        <TextScroll key="text-scroll" pageId={pageId} version={page.last_edited_time} size={SIZES[sizeIndex]!} typo={typo} start={start} onSpot={setSpot} jumpRef={jump} onHeadings={setHeadings} />
       ) : (
-        <Flow key="text-pages" pageId={pageId} version={page.last_edited_time} size={SIZES[sizeIndex]!} start={start} onSpot={setSpot} jumpRef={jump} onHeadings={setHeadings} />
+        <Flow key="text-pages" pageId={pageId} version={page.last_edited_time} size={SIZES[sizeIndex]!} typo={typo} start={start} onSpot={setSpot} jumpRef={jump} onHeadings={setHeadings} />
       )}
 
       {/* Turning by clicking either side (not while scrolling). */}
@@ -236,8 +301,8 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
 
       {/* The controls. */}
       <div className="reader-chrome reader-chrome-top absolute inset-x-0 top-3 flex items-center gap-2 px-4">
-        <button onClick={onClose} className="glass flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13.5px] hover:brightness-110" title="Back (Esc)">
-          <Icon name="arrow-left" size={16} /> Back
+        <button onClick={() => (full ? setFull(false) : onClose())} className="glass flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13.5px] hover:brightness-110" title={full ? "Leave full screen (Esc)" : "Back to Reading (Esc)"}>
+          <Icon name="arrow-left" size={16} /> {full ? "Back" : "Library"}
         </button>
         <div className="min-w-0 flex-1 px-3 text-center">
           <div className="truncate font-serif text-[15px] font-semibold">{title}</div>
@@ -247,34 +312,14 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
             </div>
           )}
         </div>
-        <div className="glass flex items-center gap-1 rounded-xl p-1">
-          <Segmented
-            value={look}
-            onChange={(v) => void setReading(pageId, v === "lumen" ? "theme" : "paper")}
-            options={[
-              { value: "lumen", label: "Lumen", icon: "sparkles" },
-              { value: "paper", label: "Original", icon: "file" },
-            ]}
-          />
-          <button onClick={(e) => setLayoutMenu(layoutMenu ? null : e.currentTarget)} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-hover" title="Layout">
-            <Icon name="sliders-horizontal" size={16} />
+        {headings.length > 0 && asText && !needsConverting && (
+          <button onClick={(e) => setContents(contents ? null : e.currentTarget)} className="glass grid h-9 w-9 place-items-center rounded-xl hover:brightness-110" title="Contents">
+            <Icon name="list" size={16} />
           </button>
-          {asText && !needsConverting && (
-            <>
-              <button onClick={() => setSize(sizeIndex - 1)} disabled={sizeIndex === 0} className="grid h-8 w-8 place-items-center rounded-lg text-[13px] hover:bg-hover disabled:opacity-40" title="Smaller text (-)">
-                A
-              </button>
-              <button onClick={() => setSize(sizeIndex + 1)} disabled={sizeIndex === SIZES.length - 1} className="grid h-8 w-8 place-items-center rounded-lg text-[17px] hover:bg-hover disabled:opacity-40" title="Bigger text (+)">
-                A
-              </button>
-            </>
-          )}
-          {headings.length > 0 && asText && !needsConverting && (
-            <button onClick={(e) => setContents(contents ? null : e.currentTarget)} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-hover" title="Contents">
-              <Icon name="list" size={16} />
-            </button>
-          )}
-        </div>
+        )}
+        <button onClick={() => setFull(!full)} className="glass grid h-9 w-9 place-items-center rounded-xl hover:brightness-110" title={full ? "Leave full screen (Esc)" : "Full screen"}>
+          <Icon name={full ? "minimize-2" : "maximize-2"} size={16} />
+        </button>
         <button onClick={onEdit} className="flex h-9 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[13.5px] font-medium text-accent-fg hover:brightness-110" title="Open it to edit">
           <Icon name="pencil" size={15} /> Edit
         </button>
@@ -298,35 +343,36 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
         </div>
       )}
 
+      {/* Settings in the corner: it stays while the rest fades, so changes never mean leaving the book. */}
+      <button
+        onClick={(e) => setSettings(settings ? null : e.currentTarget)}
+        className="reader-corner glass absolute right-4 bottom-4 grid h-10 w-10 place-items-center rounded-xl hover:brightness-110"
+        data-open={settings ? "" : undefined}
+        title="Reading settings"
+        aria-label="Reading settings"
+      >
+        <Icon name="settings" size={17} />
+      </button>
       </div>
 
-      {layoutMenu && (
-        <Popover anchor={layoutMenu} onClose={() => setLayoutMenu(null)} align="end" width={300}>
-          <div className="p-1.5">
-            <div className="mb-1.5 text-[11.5px] font-medium tracking-[0.12em] text-faint uppercase">Pages</div>
-            <Segmented
-              value={flow}
-              onChange={setFlow}
-              options={[
-                { value: "pages", label: "Side by side", icon: "book-open" },
-                { value: "scroll", label: "Scroll down", icon: "rows-3" },
-              ]}
-            />
-            {look === "paper" && isPdf && (
-              <>
-                <div className="mt-4 mb-1.5 text-[11.5px] font-medium tracking-[0.12em] text-faint uppercase">On white</div>
-                <Segmented
-                  value={paperText ? "text" : "printed"}
-                  onChange={(v) => setPaperText(v === "text")}
-                  options={[
-                    { value: "printed", label: "As printed", icon: "file" },
-                    { value: "text", label: "Lumen's text", icon: "sparkles" },
-                  ]}
-                />
-                <p className="mt-2 text-[12px] leading-relaxed text-muted">Lumen's text is the same remake as the Lumen look, set on white paper.</p>
-              </>
-            )}
-          </div>
+      {settings && (
+        <Popover anchor={settings} onClose={() => setSettings(null)} align="end" width={320}>
+          <ReadingSettings
+            look={look}
+            onLook={(v) => void setReading(pageId, v === "lumen" ? "theme" : "paper")}
+            pdf={isPdf}
+            paperText={paperText}
+            onPaperText={setPaperText}
+            text={asText && !needsConverting}
+            sizeIndex={sizeIndex}
+            onSize={setSize}
+            leading={leading}
+            onLeading={setLeading}
+            face={face}
+            onFace={setFace}
+            flow={flow}
+            onFlow={setFlow}
+          />
         </Popover>
       )}
 
@@ -350,6 +396,123 @@ export function Reader({ pageId, onClose, onEdit }: Props) {
           </div>
         </Popover>
       )}
+    </div>
+  );
+}
+
+const Label = ({ children }: { children: React.ReactNode }) => <div className="mt-4 mb-1.5 text-[11.5px] font-medium tracking-[0.12em] text-faint uppercase first:mt-0.5">{children}</div>;
+
+/** The reading settings in the corner: how the book looks, and the room around it. */
+function ReadingSettings(props: {
+  look: "lumen" | "paper";
+  onLook: (v: "lumen" | "paper") => void;
+  pdf: boolean;
+  paperText: boolean;
+  onPaperText: (on: boolean) => void;
+  text: boolean;
+  sizeIndex: number;
+  onSize: (i: number) => void;
+  leading: Leading;
+  onLeading: (v: Leading) => void;
+  face: Face;
+  onFace: (v: Face) => void;
+  flow: Flowing;
+  onFlow: (v: Flowing) => void;
+}) {
+  const { settings, update } = useAmbient();
+  const chip = (on: boolean, label: string, icon: Parameters<typeof Icon>[0]["name"], onClick: () => void) => (
+    <button key={label} onClick={onClick} className={`flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] ${on ? "bg-accent-soft text-text" : "bg-hover text-muted hover:text-text"}`}>
+      <Icon name={icon} size={14} /> {label}
+    </button>
+  );
+  return (
+    <div className="reader-scroll max-h-[70vh] overflow-y-auto p-1.5">
+      <Label>Look</Label>
+      <Segmented
+        value={props.look}
+        onChange={props.onLook}
+        options={[
+          { value: "lumen", label: "Lumen", icon: "sparkles" },
+          { value: "paper", label: "Original", icon: "file" },
+        ]}
+      />
+      {props.look === "paper" && props.pdf && (
+        <>
+          <Label>On white</Label>
+          <Segmented
+            value={props.paperText ? "text" : "printed"}
+            onChange={(v) => props.onPaperText(v === "text")}
+            options={[
+              { value: "printed", label: "As printed", icon: "file" },
+              { value: "text", label: "Lumen's text", icon: "sparkles" },
+            ]}
+          />
+        </>
+      )}
+      {props.text && (
+        <>
+          <Label>Text size</Label>
+          <div className="flex items-center gap-2">
+            <button onClick={() => props.onSize(props.sizeIndex - 1)} disabled={props.sizeIndex === 0} className="grid h-8 w-8 place-items-center rounded-lg bg-hover text-[13px] disabled:opacity-40" title="Smaller text (-)">
+              A
+            </button>
+            <div className="flex flex-1 items-center justify-between px-1">
+              {SIZES.map((px, i) => (
+                <button key={px} onClick={() => props.onSize(i)} className="grid h-6 w-6 place-items-center" title={`${px} px`} aria-label={`Text size ${px}`}>
+                  <span className={`block rounded-full ${i === props.sizeIndex ? "bg-accent" : "bg-faint/50"}`} style={{ width: 5 + i * 1.6, height: 5 + i * 1.6 }} />
+                </button>
+              ))}
+            </div>
+            <button onClick={() => props.onSize(props.sizeIndex + 1)} disabled={props.sizeIndex === SIZES.length - 1} className="grid h-8 w-8 place-items-center rounded-lg bg-hover text-[17px] disabled:opacity-40" title="Bigger text (+)">
+              A
+            </button>
+          </div>
+          <Label>Line spacing</Label>
+          <Segmented
+            value={props.leading}
+            onChange={props.onLeading}
+            options={[
+              { value: "snug", label: "Snug" },
+              { value: "comfy", label: "Comfy" },
+              { value: "airy", label: "Airy" },
+            ]}
+          />
+          <Label>Typeface</Label>
+          <Segmented
+            value={props.face}
+            onChange={props.onFace}
+            options={[
+              { value: "serif", label: "Book" },
+              { value: "sans", label: "Clean" },
+            ]}
+          />
+        </>
+      )}
+      <Label>Pages</Label>
+      <Segmented
+        value={props.flow}
+        onChange={props.onFlow}
+        options={[
+          { value: "pages", label: "Side by side", icon: "book-open" },
+          { value: "scroll", label: "Scroll down", icon: "rows-3" },
+        ]}
+      />
+      <Label>Theme</Label>
+      <div className="flex flex-wrap gap-1.5">
+        {chip(!settings.shuffle && settings.scene === null, "Just the sky", "cloud-sun", () => void update({ scene: null, shuffle: false }))}
+        {SCENES.map((sc) => chip(!settings.shuffle && settings.scene === sc.id, sc.name, sc.icon, () => void update({ scene: sc.id as SceneId, shuffle: false })))}
+        {chip(settings.shuffle, "Shuffle", "shuffle", () => void update({ shuffle: true }))}
+      </div>
+      <Label>Light or dark</Label>
+      <Segmented
+        value={settings.theme}
+        onChange={(theme) => void update({ theme })}
+        options={[
+          { value: "system", label: "System", icon: "monitor" },
+          { value: "light", label: "Light", icon: "sun" },
+          { value: "dark", label: "Dark", icon: "moon" },
+        ]}
+      />
     </div>
   );
 }
@@ -417,7 +580,7 @@ interface PagedProps {
   jumpRef: React.MutableRefObject<(view: number) => void>;
 }
 
-function Flow({ pageId, version, size, start, onSpot, jumpRef, onHeadings }: PagedProps & { pageId: string; version: number; size: number; onHeadings: (h: { text: string; level: number; view: number }[]) => void }) {
+function Flow({ pageId, version, size, typo, start, onSpot, jumpRef, onHeadings }: PagedProps & { pageId: string; version: number; size: number; typo: string; onHeadings: (h: { text: string; level: number; view: number }[]) => void }) {
   const [html, setHtml] = useState<string>();
   // The words load once, and again only after an edit somewhere else (not on every render).
   useEffect(() => {
@@ -484,7 +647,7 @@ function Flow({ pageId, version, size, start, onSpot, jumpRef, onHeadings }: Pag
     imgs.forEach((img) => img.complete || img.addEventListener("load", count, { once: true }));
     return () => imgs.forEach((img) => img.removeEventListener("load", count));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html, geo, size]);
+  }, [html, geo, size, typo]);
 
   useEffect(() => {
     if (!counted) return;
@@ -650,7 +813,7 @@ function PdfSheet({ doc, index, width, height }: { doc: PDFDocumentProxy; index:
 // ---- one long scroll downwards ----------------------------------------------------------------
 
 /** The words on one tall sheet, scrolled; the spot is how far down. */
-function TextScroll({ pageId, version, size, start, onSpot, jumpRef, onHeadings }: PagedProps & { pageId: string; version: number; size: number; onHeadings: (h: { text: string; level: number; view: number }[]) => void }) {
+function TextScroll({ pageId, version, size, typo, start, onSpot, jumpRef, onHeadings }: PagedProps & { pageId: string; version: number; size: number; typo: string; onHeadings: (h: { text: string; level: number; view: number }[]) => void }) {
   const [html, setHtml] = useState<string>();
   useEffect(() => {
     let live = true;
@@ -696,7 +859,7 @@ function TextScroll({ pageId, version, size, start, onSpot, jumpRef, onHeadings 
     );
     report();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html, size]);
+  }, [html, size, typo]);
 
   jumpRef.current = (v) => {
     const el = box.current;

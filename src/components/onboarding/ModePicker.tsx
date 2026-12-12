@@ -1,12 +1,13 @@
-// The first-run question: "What do you need Lumen for?" Tick any of Tasks, Notes and Writing;
-// Lumen shows only what's ticked. Asked once per account (it syncs), and changeable in Settings.
+// The first-run question: "What do you need Lumen for?" Tick any of Tasks, Notes, Writing,
+// Documents and Reading; Lumen shows only what's ticked. Asked once per account (it syncs), and
+// changeable in Settings.
 
 import { useState } from "react";
-import type { Modes } from "@lumen/shared/client";
+import { modeOn, type Mode, type Modes } from "@lumen/shared/client";
 import type { IconName } from "@lumen/shared/icons";
 import { Icon } from "../Icon";
 
-export const MODE_INFO: { id: keyof Modes; icon: IconName; title: string; promise: string; points: string[] }[] = [
+export const MODE_INFO: { id: Mode; icon: IconName; title: string; promise: string; points: string[] }[] = [
   {
     id: "tasks",
     icon: "circle-check-big",
@@ -28,10 +29,24 @@ export const MODE_INFO: { id: keyof Modes; icon: IconName; title: string; promis
     promise: "A studio for books, scripts, theses and posts.",
     points: ["Binder, corkboard, outliner", "Goals, snapshots, focus mode", "Export to Word, PDF and ePub"],
   },
+  {
+    id: "documents",
+    icon: "file-text",
+    title: "Documents",
+    promise: "Edit Word documents, like in a word processor.",
+    points: ["Ribbon, ruler, page setup", "Open .docx and PDF files", "Save as Word or PDF"],
+  },
+  {
+    id: "reading",
+    icon: "library",
+    title: "Reading",
+    promise: "Read novels, PDFs and papers over your theme.",
+    points: ["ePub, PDF and Word", "Remembers your page", "Words that fit your theme"],
+  },
 ];
 
 /** A small drawing of what each mode looks like, in the theme's own colors. */
-function Preview({ id }: { id: keyof Modes }) {
+function Preview({ id }: { id: Mode }) {
   const line = (x: number, y: number, w: number, o = 0.5) => <rect x={x} y={y} width={w} height={4} rx={2} fill="currentColor" opacity={o} />;
   if (id === "tasks")
     return (
@@ -55,6 +70,33 @@ function Preview({ id }: { id: keyof Modes }) {
         {line(16, 46, 54)}
       </svg>
     );
+  if (id === "documents")
+    return (
+      <svg viewBox="0 0 120 64" className="h-16 w-full text-fg" aria-hidden>
+        <rect x={8} y={4} width={104} height={9} rx={3} fill="currentColor" opacity={0.08} />
+        {[14, 24, 34, 44].map((x) => (
+          <rect key={x} x={x} y={7} width={6} height={3} rx={1.5} fill="var(--accent)" opacity={0.85} />
+        ))}
+        <rect x={38} y={17} width={44} height={45} rx={2} fill="#fff" opacity={0.92} />
+        <rect x={44} y={23} width={22} height={4} rx={2} fill="#2b2d33" />
+        {[31, 37, 43, 49].map((y, i) => (
+          <rect key={y} x={44} y={y} width={[32, 30, 32, 20][i]} height={2.5} rx={1.25} fill="#9aa0aa" />
+        ))}
+      </svg>
+    );
+  if (id === "reading")
+    return (
+      <svg viewBox="0 0 120 64" className="h-16 w-full text-fg" aria-hidden>
+        <path d="M60 12c-10-6-26-7-38-3v48c12-4 28-3 38 3 10-6 26-7 38-3V9c-12-4-28-3-38 3z" fill="currentColor" opacity={0.08} />
+        <path d="M60 12v48" stroke="var(--accent)" strokeWidth={1.4} opacity={0.7} />
+        {[20, 27, 34, 41, 48].map((y) => (
+          <g key={y}>
+            {line(28, y, 24, 0.4)}
+            {line(68, y, 24, 0.4)}
+          </g>
+        ))}
+      </svg>
+    );
   return (
     <svg viewBox="0 0 120 64" className="h-16 w-full text-fg" aria-hidden>
       {[0, 1, 2].map((i) => (
@@ -72,9 +114,10 @@ function Preview({ id }: { id: keyof Modes }) {
 
 export function ModeCards({ value, onChange }: { value: Modes; onChange: (m: Modes) => void }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div className="@container">
+    <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-5">
       {MODE_INFO.map((m) => {
-        const on = value[m.id];
+        const on = modeOn(value, m.id);
         return (
           <button
             key={m.id}
@@ -110,16 +153,17 @@ export function ModeCards({ value, onChange }: { value: Modes; onChange: (m: Mod
         );
       })}
     </div>
+    </div>
   );
 }
 
 export function ModePicker({ initial, returning, onDone }: { initial: Modes; returning: boolean; onDone: (m: Modes) => void | Promise<void> }) {
   const [value, setValue] = useState<Modes>(initial);
   const [busy, setBusy] = useState(false);
-  const any = value.tasks || value.notes || value.writing;
+  const any = MODE_INFO.some((m) => modeOn(value, m.id));
   return (
     <div className="animate-fade relative z-10 grid h-full place-items-center overflow-y-auto px-6 pt-12 pb-6">
-      <div className="glass animate-pop w-[min(860px,100%)] rounded-[30px] px-8 py-8">
+      <div className="glass animate-pop w-[min(1180px,100%)] rounded-[30px] px-8 py-8">
         <div className="mb-1 text-[11px] font-medium tracking-[0.16em] text-faint uppercase">{returning ? "Lumen 2.0" : "Welcome"}</div>
         <h1 className="font-serif text-[32px] leading-tight font-semibold tracking-tight">What do you need Lumen for?</h1>
         <p className="mt-1.5 mb-6 max-w-[60ch] text-[14px] text-muted">

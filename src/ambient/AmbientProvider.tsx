@@ -2,7 +2,7 @@
 // location, and turns them into a SkyState and theme colors (applied as CSS variables).
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { computeSky, themeFor, type LumenSettings, type SavedLocation, type SkyState, type ThemeTokens, type Weather } from "@lumen/shared/ambient";
+import { computeSky, themeFor, type LumenSettings, type SavedLocation, type SceneId, type ShufflePick, type SkyState, type ThemeTokens, type Weather } from "@lumen/shared/ambient";
 import { sceneOf } from "@lumen/shared/scenes";
 import { CELEBRATIONS, type ActiveCelebration, type CelebrationId } from "@lumen/shared/calendar";
 import { lumen } from "../db/client";
@@ -23,6 +23,10 @@ interface Ambient {
   celebration: ActiveCelebration | undefined;
   /** Shows a celebration for a while (Settings), or stops the preview with null. */
   preview: (id: CelebrationId | null) => void;
+  /** The theme on screen: the chosen one, or the shuffle's pick while it runs. */
+  scene: SceneId | null;
+  /** The shuffle's pairing now (null when it's off). */
+  shuffle: ShufflePick | null;
 }
 
 const AmbientContext = createContext<Ambient | null>(null);
@@ -165,6 +169,15 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
     [previewing, today],
   );
 
+  // Shuffle (a theme option): its pairing replaces the theme and the weather while it runs.
+  const [shuffle, setShuffle] = useState<ShufflePick | null>(lumen.shuffle.current);
+  useEffect(() => {
+    setShuffle(lumen.shuffle.current());
+    return lumen.shuffle.onChange(setShuffle);
+  }, []);
+  const scene = shuffle ? shuffle.scene : settings.scene;
+  const envWeather = shuffle ? shuffle.weather : settings.envWeather;
+
   const sky = useMemo(
     () =>
       computeSky({
@@ -172,20 +185,20 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
         location: settings.location,
         weather: settings.liveWeather ? weather : null,
         envTime: settings.envTime,
-        envWeather: settings.envWeather,
+        envWeather,
       }),
-    [now, settings.location, settings.liveWeather, settings.envTime, settings.envWeather, weather],
+    [now, settings.location, settings.liveWeather, settings.envTime, envWeather, weather],
   );
   const theme = useMemo(
-    () => themeFor(sky, dark, settings.accent, celebration?.celebration, sceneOf(settings.scene)),
-    [sky, dark, settings.accent, celebration, settings.scene],
+    () => themeFor(sky, dark, settings.accent, celebration?.celebration, sceneOf(scene)),
+    [sky, dark, settings.accent, celebration, scene],
   );
 
   // The colors glide (index.css transitions the registered variables) only when something other
   // than the clock changed them: a theme, mood, light or dark, the weather. The minute-by-minute
   // drift of the sky is too small to see, and a transition of those inherited variables restyles
   // the whole window on every frame for its 2.4 s, which made typing and clicks stutter once a minute.
-  const glideKey = JSON.stringify([dark, settings.accent, settings.scene, settings.envTime, settings.envWeather, settings.liveWeather, celebration?.celebration.id, sky.precip, sky.storm]);
+  const glideKey = JSON.stringify([dark, settings.accent, scene, settings.envTime, envWeather, settings.liveWeather, celebration?.celebration.id, sky.precip, sky.storm]);
   const lastGlideKey = useRef(glideKey);
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -215,8 +228,8 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
   }, [settings.sound, sky.precip, sky.intensity, sky.wind]);
 
   const value = useMemo(
-    () => ({ settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, preview: setPreviewing }),
-    [settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration],
+    () => ({ settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, preview: setPreviewing, scene, shuffle }),
+    [settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, scene, shuffle],
   );
   return <AmbientContext.Provider value={value}>{children}</AmbientContext.Provider>;
 }

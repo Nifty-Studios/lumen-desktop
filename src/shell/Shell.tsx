@@ -1,7 +1,7 @@
 // Lumen 2.0's window: rail | side panel | main (one pane, or two side by side). Everything
 // floats as glass over the sky. Which section shows depends on what the person ticked.
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Space } from "@lumen/shared/schema/client";
 import type { Role } from "@lumen/shared";
 import { lumen } from "../db/client";
@@ -21,8 +21,10 @@ import { session } from "./session";
 import { notify } from "../lib/notify";
 import { startReminders } from "../lib/reminders";
 import { Home, HomePanel } from "../sections/home/Home";
-import { Reader } from "../components/reader/Reader";
-import { openReader, useReaderTarget } from "../lib/reader";
+import { onOpenReader } from "../lib/reader";
+import { onOpened, takeOpened } from "../lib/opened";
+import { useOpenFile } from "../components/reader/useOpenFile";
+import { ReadingPanel, ReadingView } from "../sections/reading/Reading";
 import { TasksPanel, TasksView } from "../sections/tasks/Tasks";
 import { WritingPanel, WritingView } from "../sections/writing/Writing";
 import { DocumentsPanel, DocumentsView } from "../sections/documents/Documents";
@@ -32,7 +34,7 @@ import { defaultView, Rail, SECTION_INFO, useSections } from "./Rail";
 export interface ShellCtx {
   space: Space;
   role: Role | undefined;
-  /** Opens a page where it belongs: its project in Writing, else Notes. */
+  /** Opens a page where it belongs: Documents, Reading, its project in Writing, else Notes. */
   openPage: (id: string, pane?: 0 | 1) => void;
   openSettings: (s?: SettingsSection) => void;
   signIn: () => void;
@@ -70,6 +72,7 @@ function Frame({ space, onPicked }: { space: Space; onPicked: () => void }) {
         const project = await lumen.writing.projectOf(id).catch(() => undefined);
         const block = await lumen.getBlock(id);
         if (block?.format.document && sections.includes("documents")) nav.go({ section: "documents", docId: id }, { pane });
+        else if (block?.format.library) nav.go({ section: "reading", pageId: id }, { pane });
         else if (project && sections.includes("writing")) nav.go({ section: "writing", projectId: project.id, docId: project.id === id ? undefined : id }, { pane });
         else nav.go({ section: "notes", pageId: id }, { pane });
       })();
@@ -161,23 +164,14 @@ function Frame({ space, onPicked }: { space: Space; onPicked: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [space, role, nav, sections]);
 
+  // "Read" anywhere (a list, a page's top bar, Documents) goes to the Reading section.
+  useEffect(() => onOpenReader((id) => nav.go({ section: "reading", pageId: id })), [nav]);
+
   const focused = nav.focus === 1 && nav.split ? nav.split : nav.view;
   const showPanel = panel && focused.section !== "calendar";
-  const reading = useReaderTarget();
 
   return (
-    <div className="shell relative z-10 flex h-full gap-3 px-3.5 pt-14 pb-3.5" data-reading={reading ? "" : undefined}>
-      {reading && (
-        <Reader
-          key={reading}
-          pageId={reading}
-          onClose={() => openReader(null)}
-          onEdit={() => {
-            openReader(null);
-            openPage(reading);
-          }}
-        />
-      )}
+    <div className="shell relative z-10 flex h-full gap-3 px-3.5 pt-14 pb-3.5">
       <Rail
         onSearch={() => setSearching(true)}
         onSettings={() => setSettings("appearance")}
@@ -201,6 +195,7 @@ function Frame({ space, onPicked }: { space: Space; onPicked: () => void }) {
       )}
       <Pane view={nav.view} pane={0} ctx={ctx} />
       {nav.split && <Pane view={nav.split} pane={1} ctx={ctx} />}
+      <OpenedFromSystem ctx={ctx} />
 
       {searching && (
         <SearchDialog
@@ -240,6 +235,23 @@ function Frame({ space, onPicked }: { space: Space; onPicked: () => void }) {
   );
 }
 
+/** Files opened with Lumen from Windows: the same questions as a file opened from inside. */
+function OpenedFromSystem({ ctx }: { ctx: ShellCtx }) {
+  const { offer, dialog } = useOpenFile(ctx);
+  const toast = useToast();
+  const offerRef = useRef(offer);
+  offerRef.current = offer;
+  useEffect(() => {
+    const take = () =>
+      takeOpened()
+        .then((files) => files.length && offerRef.current(files))
+        .catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), { tone: "error" }));
+    void take();
+    return onOpened(() => void take());
+  }, [toast]);
+  return dialog;
+}
+
 function PanelBody({ view, ctx }: { view: View; ctx: ShellCtx }) {
   const nav = useNav();
   switch (view.section) {
@@ -250,7 +262,6 @@ function PanelBody({ view, ctx }: { view: View; ctx: ShellCtx }) {
           role={ctx.role}
           currentId={view.pageId}
           onOpen={(id) => nav.go({ section: "notes", pageId: id })}
-          onOpenFile={ctx.openPage}
           onSwitchSpace={ctx.switchSpace}
         />
       );
@@ -260,6 +271,8 @@ function PanelBody({ view, ctx }: { view: View; ctx: ShellCtx }) {
       return <WritingPanel view={view} ctx={ctx} />;
     case "documents":
       return <DocumentsPanel view={view} ctx={ctx} />;
+    case "reading":
+      return <ReadingPanel view={view} ctx={ctx} />;
     case "home":
       return <HomePanel ctx={ctx} />;
     default:
@@ -306,6 +319,8 @@ function PaneContent({ view, pane, ctx }: { view: View; pane: 0 | 1; ctx: ShellC
       return <WritingView view={view} ctx={ctx} go={go} pane={pane} />;
     case "documents":
       return <DocumentsView view={view} ctx={ctx} />;
+    case "reading":
+      return <ReadingView view={view} ctx={ctx} pane={pane} />;
     case "notes": {
       // Notes with no page picked yet opens the first one.
       const pageId = view.pageId ?? ctx.space.pages[0];

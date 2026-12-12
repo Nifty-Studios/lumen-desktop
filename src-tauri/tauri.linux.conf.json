@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      { "ext": ["pdf"], "mimeType": "application/pdf", "name": "PDF document", "role": "Viewer" },
+      { "ext": ["docx"], "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "name": "Word document", "role": "Editor" },
+      { "ext": ["epub"], "mimeType": "application/epub+zip", "name": "ePub book", "role": "Viewer" }
+    ]
+  }
+}

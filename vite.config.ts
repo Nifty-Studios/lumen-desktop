@@ -10,7 +10,7 @@ const version = (JSON.parse(readFileSync(here("./package.json"), "utf8")) as { v
 
 // `vite build --mode web` makes Lumen for the browser: every Tauri module is swapped for a web
 // version in src/web (SQLite in WebAssembly, files in IndexedDB, browser notifications...).
-const plugins = ["api/app", "api/window", "plugin-notification", "plugin-updater", "plugin-process", "plugin-opener", "plugin-dialog"];
+const plugins = ["api/app", "api/window", "api/event", "plugin-notification", "plugin-updater", "plugin-process", "plugin-opener", "plugin-dialog"];
 const webAliases = [
   { find: /^@tauri-apps\/api\/core$/, replacement: here("./src/web/tauri-core.ts") },
   ...plugins.map((m) => ({ find: new RegExp(`^@tauri-apps/${m}$`), replacement: here("./src/web/tauri-plugins.ts") })),

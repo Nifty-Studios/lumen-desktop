@@ -3,7 +3,7 @@
 // the page as white paper or on Lumen's own background, a navigation pane and a status bar.
 // Documents are pages (lib/documents.ts), so they sync, share and export like any page.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PageSession } from "@lumen/shared/client";
 import { readLayout, sheetOf, DEFAULT_LAYOUT, type PageLayout } from "@lumen/shared/compile";
@@ -11,18 +11,17 @@ import type { Block } from "@lumen/shared/schema/client";
 import { lumen } from "../../db/client";
 import { useLive } from "../../data/hooks";
 import { getBlock, openPage, pageTitle, renamePage, roleOf, setPageAlive } from "../../data/workspace";
-import { ScenePage, ScenePerch } from "../../ambient/Scene";
+import { ScenePerch } from "../../ambient/Scene";
 import { Editor, type LumenEditor } from "../../components/Editor";
 import { FindReplace } from "../../components/FindReplace";
 import { Icon } from "../../components/Icon";
 import { PageSetup, setLayout } from "../../components/PageSetup";
 import { ShareDialog } from "../../components/Share";
 import { footerText, paperStyle } from "../../components/PageView";
-import { OpenDocument } from "../../components/reader/OpenDocument";
-import { ReadingList } from "../../components/reader/ReadingList";
+import { useOpenFile } from "../../components/reader/useOpenFile";
+import { PdfView } from "../pdf/PdfView";
 import { useToast } from "../../components/ui";
 import { createDocument, DOC_TEMPLATES, listDocuments, type DocTemplate } from "../../lib/documents";
-import { pickFile } from "../../lib/files";
 import { exportPage } from "../../lib/pageExport";
 import { openReader } from "../../lib/reader";
 import { readingOf } from "../../lib/reading";
@@ -43,37 +42,12 @@ function when(t: number) {
   return d.toDateString() === today.toDateString() ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-/** Opens a Word file (or any file Lumen reads) with the look and read/edit questions. */
-function useOpenFile(ctx: ShellCtx) {
-  const [picked, setPicked] = useState<{ name: string; bytes: Uint8Array }>();
-  const toast = useToast();
-  const pick = async () => {
-    const file = await pickFile(".docx,.pdf,.epub");
-    if (file) setPicked(file);
-  };
-  const dialog = picked ? (
-    <OpenDocument
-      space={ctx.space}
-      parentId={null}
-      file={picked}
-      onCancel={() => setPicked(undefined)}
-      onError={(m) => toast(m, { tone: "error" })}
-      onDone={(id, mode) => {
-        setPicked(undefined);
-        ctx.openPage(id);
-        if (mode === "read") openReader(id);
-      }}
-    />
-  ) : null;
-  return { pick, dialog };
-}
-
 // ---- the side panel ---------------------------------------------------------------------------
 
 export function DocumentsPanel({ view, ctx }: { view: DocsView; ctx: ShellCtx }) {
   const nav = useNav();
   const docs = useLive(() => listDocuments(ctx.space), [ctx.space]) ?? [];
-  const { pick, dialog } = useOpenFile(ctx);
+  const { pick, dialog } = useOpenFile(ctx, "edit");
   const editable = ctx.role !== "viewer";
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 pb-2">
@@ -117,21 +91,35 @@ export function DocumentsPanel({ view, ctx }: { view: DocsView; ctx: ShellCtx })
 // ---- the main area ---------------------------------------------------------------------------
 
 export function DocumentsView({ view, ctx }: { view: DocsView; ctx: ShellCtx }) {
-  // The theme's art on the page (its rail on the right, its floor below) stays, as in Notes;
-  // the documents keep clear of it (.doc-room).
-  return (
-    <>
-      <ScenePage />
-      <div className="doc-room h-full">{view.docId ? <DocWindow key={view.docId} pageId={view.docId} ctx={ctx} /> : <Start ctx={ctx} />}</div>
-    </>
-  );
+  // The document takes the whole pane: the theme dresses the sidebar, not the page (user's call),
+  // so there is no art on the right or along the bottom here.
+  return view.docId ? <DocOpen key={view.docId} pageId={view.docId} ctx={ctx} /> : <Start ctx={ctx} />;
 }
 
-/** The start screen: new from a template, recent documents, and reading to pick up. */
+/** A document, or a PDF kept as its own pages (opened to mark up): that one shows the PDF's tools. */
+function DocOpen({ pageId, ctx }: { pageId: string; ctx: ShellCtx }) {
+  const page = useLive(() => getBlock(pageId), [pageId]);
+  const readOnly = useLive(() => roleOf(pageId), [pageId]) === "viewer";
+  const [sharing, setSharing] = useState(false);
+  if (page === undefined) return null;
+  if (page?.format.pdf && !page.format.converted)
+    return (
+      <div className="doc flex h-full flex-col">
+        <TitleRow page={page} readOnly={readOnly} saved={0} onRead={() => openReader(page.id)} onShare={() => setSharing(true)} />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <PdfView page={page} readOnly={readOnly} onOpen={(id) => ctx.openPage(id)} />
+        </div>
+        {sharing && <ShareDialog page={page} onClose={() => setSharing(false)} onSignIn={ctx.signIn} />}
+      </div>
+    );
+  return <DocWindow pageId={pageId} ctx={ctx} />;
+}
+
+/** The start screen: new from a template, and the documents worked on lately. */
 function Start({ ctx }: { ctx: ShellCtx }) {
   const nav = useNav();
   const docs = useLive(() => listDocuments(ctx.space), [ctx.space]) ?? [];
-  const { pick, dialog } = useOpenFile(ctx);
+  const { pick, dialog } = useOpenFile(ctx, "edit");
   const [busy, setBusy] = useState(false);
   const editable = ctx.role !== "viewer";
   const make = async (t: DocTemplate) => {
@@ -183,9 +171,6 @@ function Start({ ctx }: { ctx: ShellCtx }) {
             ))}
           </div>
         )}
-
-        <h2 className="mt-10 mb-3 text-[12px] font-medium tracking-[0.14em] text-muted uppercase">Continue reading</h2>
-        <ReadingList limit={6} onOpen={(id) => ctx.openPage(id)} empty="Files you read in reading mode show up here, at the page you stopped on." />
       </div>
       {dialog}
     </div>
@@ -291,7 +276,7 @@ function DocWindow({ pageId, ctx }: { pageId: string; ctx: ShellCtx }) {
   const [setup, setSetup] = useState(false);
   const [counting, setCounting] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const { pick, dialog } = useOpenFile(ctx);
+  const { pick, dialog } = useOpenFile(ctx, "edit");
   const scroller = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState({ at: 1, of: 1 });
@@ -330,6 +315,18 @@ function DocWindow({ pageId, ctx }: { pageId: string; ctx: ShellCtx }) {
   const layout: PageLayout = useMemo(() => (page ? (readLayout(page.format) ?? { ...DEFAULT_LAYOUT, showTitle: false }) : DEFAULT_LAYOUT), [page]);
   const sheet = sheetOf(layout.size, layout.landscape);
   const pageH = Math.round(sheet.h * PX);
+  // A pane narrower than the paper shrinks the page to fit, as Word's "page width" does; a zoom
+  // above 100% is the reader's own and stays.
+  const [deskW, setDeskW] = useState(0);
+  useLayoutEffect(() => {
+    const sc = scroller.current;
+    if (!sc) return;
+    const ro = new ResizeObserver(() => setDeskW(sc.clientWidth));
+    ro.observe(sc);
+    return () => ro.disconnect();
+  }, [session]);
+  const fit = deskW ? Math.max(50, Math.floor(((deskW - 40) / (sheet.w * PX)) * 100)) : 100;
+  const zoom = view.web || view.zoom > 100 ? view.zoom : Math.min(view.zoom, fit);
 
   // Pages: how many the text fills, and which one is in view.
   useEffect(() => {
@@ -337,7 +334,7 @@ function DocWindow({ pageId, ctx }: { pageId: string; ctx: ShellCtx }) {
     const sc = scroller.current;
     if (!el || !sc || view.web) return;
     const measure = () => {
-      const scale = view.zoom / 100;
+      const scale = zoom / 100;
       const of = Math.max(1, Math.ceil(el.scrollHeight / (pageH + 22)));
       const top = (sc.scrollTop - (el.offsetTop * scale - 0)) / scale + sc.clientHeight / (3 * scale);
       const at = Math.min(of, Math.max(1, Math.floor(top / (pageH + 22)) + 1));
@@ -351,7 +348,7 @@ function DocWindow({ pageId, ctx }: { pageId: string; ctx: ShellCtx }) {
       ro.disconnect();
       sc.removeEventListener("scroll", measure);
     };
-  }, [pageH, view.web, view.zoom, session]);
+  }, [pageH, view.web, zoom, session]);
 
   if (!page || !session) return null;
   if (!page.alive)
@@ -399,8 +396,8 @@ function DocWindow({ pageId, ctx }: { pageId: string; ctx: ShellCtx }) {
       <div className="flex min-h-0 flex-1">
         {view.nav && editor && <NavPane editor={editor} onClose={() => setView({ nav: false })} />}
         <div ref={scroller} className="doc-desk min-w-0 flex-1 overflow-auto">
-          {view.ruler && !view.web && <Ruler layout={layout} zoom={view.zoom} readOnly={readOnly} onMargins={(m) => void setLayout(page.id, { ...layout, margins: m })} />}
-          <div style={{ zoom: view.zoom / 100 }}>
+          {view.ruler && !view.web && <Ruler layout={layout} zoom={zoom} readOnly={readOnly} onMargins={(m) => void setLayout(page.id, { ...layout, margins: m })} />}
+          <div style={{ zoom: zoom / 100 }}>
             <div
               ref={paperRef}
               className={view.web ? "doc-web print-area mx-auto max-w-[860px] px-12 pt-8 pb-24" : `paper print-area mx-auto my-6${paper ? "" : " paper-theme"}`}
@@ -421,7 +418,7 @@ function DocWindow({ pageId, ctx }: { pageId: string; ctx: ShellCtx }) {
           </div>
         </div>
       </div>
-      <StatusBar words={words} pages={pages} web={view.web} zoom={view.zoom} paper={paper} onZoom={(z) => setView({ zoom: z })} onWeb={(web) => setView({ web })} onRead={() => openReader(page.id)} onCount={() => setCounting(true)} />
+      <StatusBar words={words} pages={pages} web={view.web} zoom={zoom} paper={paper} onZoom={(z) => setView({ zoom: z })} onWeb={(web) => setView({ web })} onRead={() => openReader(page.id)} onCount={() => setCounting(true)} />
       {finding && editor && <FindReplace editor={editor} replace={finding.replace} editable={!readOnly} onClose={() => setFinding(null)} />}
       {setup && <PageSetup page={page} onClose={() => setSetup(false)} />}
       {sharing && <ShareDialog page={page} onClose={() => setSharing(false)} onSignIn={ctx.signIn} />}

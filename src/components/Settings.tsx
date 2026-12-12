@@ -8,6 +8,7 @@ import {
   ENV_TIMES,
   ENV_WEATHERS,
   MOODS,
+  SHUFFLE_INTERVALS,
   computeSky,
   searchPlaces,
   themeFor,
@@ -331,14 +332,14 @@ function Appearance() {
 
 /** The theme: drawn decor that lives with the sky, or just the sky. */
 function ThemePicker() {
-  const { settings, update, theme } = useAmbient();
+  const { settings, update, theme, shuffle } = useAmbient();
   const sky = `linear-gradient(180deg, ${theme.skyTop}, ${theme.skyMid} 60%, ${theme.skyBottom})`;
   const card = (id: SceneId | null, name: string, description: string, icon: IconName) => {
-    const active = settings.scene === id;
+    const active = !settings.shuffle && settings.scene === id;
     return (
       <button
         key={id ?? "none"}
-        onClick={() => update({ scene: id })}
+        onClick={() => update({ scene: id, shuffle: false })}
         className={`group overflow-hidden rounded-2xl text-left transition-all hover:-translate-y-0.5 ${
           active ? "-translate-y-0.5 shadow-[0_18px_34px_-14px_var(--shadow)]" : "shadow-[0_10px_26px_-16px_var(--shadow)]"
         }`}
@@ -370,6 +371,117 @@ function ThemePicker() {
       <div className="grid grid-cols-2 gap-3">
         {card(null, "Just the sky", "Nothing but the weather", "cloud-sun")}
         {SCENES.map((s) => card(s.id, s.name, s.description, s.icon))}
+        <button
+          onClick={() => update({ shuffle: true })}
+          className={`group overflow-hidden rounded-2xl text-left transition-all hover:-translate-y-0.5 ${
+            settings.shuffle ? "-translate-y-0.5 shadow-[0_18px_34px_-14px_var(--shadow)]" : "shadow-[0_10px_26px_-16px_var(--shadow)]"
+          }`}
+        >
+          <div className="relative h-[104px] overflow-hidden" style={{ background: sky }}>
+            {settings.shuffle && shuffle?.scene ? <ScenePreview scene={shuffle.scene} /> : <ShuffleArt />}
+            {settings.shuffle && (
+              <span className="absolute top-2.5 left-2.5 grid h-6 w-6 place-items-center rounded-full bg-accent text-accent-fg">
+                <Icon name="check" size={14} strokeWidth={2.4} />
+              </span>
+            )}
+          </div>
+          <div className={`px-3.5 py-2.5 ${settings.shuffle ? "bg-accent-soft" : "bg-hover"}`}>
+            <div className="flex items-center gap-2 text-[13.5px] font-medium">
+              <Icon name="shuffle" size={15} className={settings.shuffle ? "text-accent" : "text-muted"} />
+              Shuffle
+            </div>
+            <div className="mt-0.5 text-[12px] leading-snug text-muted">A different theme and weather every little while</div>
+          </div>
+        </button>
+      </div>
+      {settings.shuffle && <ShuffleOptions />}
+    </div>
+  );
+}
+
+/** Three worlds fanned out, for the Shuffle card before it has a pick. */
+function ShuffleArt() {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center gap-2">
+      {(["cloud-sun", "cloud-rain", "cloud-snow"] as IconName[]).map((name, i) => (
+        <span key={name} className="grid h-11 w-11 place-items-center rounded-2xl bg-white/15 text-white/85 backdrop-blur-sm" style={{ transform: `rotate(${(i - 1) * 8}deg) translateY(${i === 1 ? -6 : 0}px)` }}>
+          <Icon name={name} size={20} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const WEATHER_NAMES: Record<string, string> = { live: "Real weather", clear: "Clear", cloudy: "Cloudy", rain: "Rain", storm: "Storm", snow: "Snow", fog: "Fog" };
+
+/** What the shuffle mixes, and how often it changes. */
+function ShuffleOptions() {
+  const { settings, update, shuffle } = useAmbient();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => tick((n) => n + 1), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const toggle = <T extends string>(list: T[], value: T): T[] | null => {
+    const next = list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+    return next.length ? next : null; // at least one stays in
+  };
+  const chip = (on: boolean, label: string, icon: IconName, onClick: () => void) => (
+    <button
+      key={label}
+      onClick={onClick}
+      aria-pressed={on}
+      className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] transition-colors ${on ? "bg-accent-soft text-fg" : "bg-hover text-muted hover:bg-active hover:text-fg"}`}
+    >
+      <Icon name={on ? "check" : icon} size={14} className={on ? "text-accent" : ""} />
+      {label}
+    </button>
+  );
+  const minutes = shuffle ? Math.max(1, Math.round((shuffle.until - Date.now()) / 60_000)) : null;
+  const nowName = shuffle ? `${shuffle.scene ? (SCENES.find((s) => s.id === shuffle.scene)?.name ?? shuffle.scene) : "Just the sky"} · ${WEATHER_NAMES[shuffle.weather]}` : "";
+  const interval = SHUFFLE_INTERVALS.find((o) => o.value[0] === settings.shuffleMinutes[0] && o.value[1] === settings.shuffleMinutes[1]) ?? SHUFFLE_INTERVALS[1]!;
+  return (
+    <div className="mt-4 rounded-2xl bg-hover p-4">
+      <div className="flex items-center gap-3">
+        <Icon name="shuffle" size={18} className="text-accent" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13.5px] font-medium">{shuffle ? `Now: ${nowName}` : "Picking…"}</div>
+          {minutes !== null && <div className="text-[12px] text-muted">Changes in about {minutes} {minutes === 1 ? "minute" : "minutes"}</div>}
+        </div>
+        <Button icon="skip-forward" onClick={() => void lumen.shuffle.skip()}>
+          Next
+        </Button>
+      </div>
+      <div className="mt-4 mb-2 text-[12.5px] text-muted">Themes in the mix</div>
+      <div className="flex flex-wrap gap-1.5">
+        {chip(settings.shuffleScenes.includes("sky"), "Just the sky", "cloud-sun", () => {
+          const next = toggle(settings.shuffleScenes, "sky");
+          if (next) void update({ shuffleScenes: next });
+        })}
+        {SCENES.map((sc) =>
+          chip(settings.shuffleScenes.includes(sc.id), sc.name, sc.icon, () => {
+            const next = toggle(settings.shuffleScenes, sc.id);
+            if (next) void update({ shuffleScenes: next });
+          }),
+        )}
+      </div>
+      <div className="mt-4 mb-2 text-[12.5px] text-muted">Weathers in the mix</div>
+      <div className="flex flex-wrap gap-1.5">
+        {ENV_WEATHERS.map((w) =>
+          chip(settings.shuffleWeathers.includes(w.value), WEATHER_NAMES[w.value] ?? w.label, w.icon, () => {
+            const next = toggle(settings.shuffleWeathers, w.value);
+            if (next) void update({ shuffleWeathers: next });
+          }),
+        )}
+      </div>
+      <div className="mt-4 mb-2 text-[12.5px] text-muted">How often it changes</div>
+      <Segmented
+        value={interval.label}
+        onChange={(label) => void update({ shuffleMinutes: SHUFFLE_INTERVALS.find((o) => o.label === label)!.value })}
+        options={SHUFFLE_INTERVALS.map((o) => ({ value: o.label, label: o.label }))}
+      />
+      <div className="mt-3 text-[12px] leading-relaxed text-muted">
+        {settings.shuffleScenes.length * settings.shuffleWeathers.length} combinations. Each one shows before any comes round again; the time of day stays your own.
       </div>
     </div>
   );
@@ -671,6 +783,7 @@ function Environment() {
       <Field label="Weather">
         <Segmented value={settings.envWeather} onChange={(envWeather) => update({ envWeather })} options={ENV_WEATHERS} />
       </Field>
+      {settings.shuffle && <div className="mt-2 text-[12.5px] text-muted">Shuffle is on (Appearance › Theme), so it picks the weather for now. This one comes back when it's off.</div>}
     </>
   );
 }

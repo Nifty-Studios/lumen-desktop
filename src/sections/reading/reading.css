@@ -1,0 +1,23 @@
+/* The Reading section's start screen. The column keeps clear of the theme's art on the right
+   (--scene-rail, set on the page by ScenePage) and its floor along the bottom. */
+.reading-room {
+  padding-right: var(--scene-rail, 0px);
+}
+:root[data-scene] .reading-room {
+  padding-bottom: 64px;
+}
+.reading-spine {
+  background: color-mix(in srgb, var(--solid) 70%, transparent);
+  box-shadow:
+    0 22px 40px -26px var(--shadow),
+    inset 6px 0 0 color-mix(in srgb, var(--text) 8%, transparent);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 220ms ease;
+}
+.reading-cover:hover .reading-spine {
+  transform: translateY(-3px);
+  box-shadow:
+    0 30px 48px -26px var(--shadow),
+    inset 6px 0 0 color-mix(in srgb, var(--text) 8%, transparent);
+}

@@ -7,6 +7,7 @@ import { bucketOf, compareTasks } from "@lumen/shared/tasks";
 import { iconColor, resolveIcon, type IconName } from "@lumen/shared/icons";
 import type { Block } from "@lumen/shared/schema/client";
 import { lumen } from "../../db/client";
+import { modeOn } from "@lumen/shared/client";
 import { useAccount, useLive, useModes } from "../../data/hooks";
 import { pageTitle, pageTree, type PageNode } from "../../data/workspace";
 import { useAmbient } from "../../ambient/AmbientProvider";
@@ -16,6 +17,8 @@ import { PanelHeading, Row, SpaceSwitcher } from "../../components/Panels";
 import { useNav } from "../../shell/nav";
 import type { ShellCtx } from "../../shell/Shell";
 import { ReadingList, useReadingList } from "../../components/reader/ReadingList";
+import { useOpenFile } from "../../components/reader/useOpenFile";
+import { OpenFilePanel } from "../../components/OpenFiles";
 import { TaskRow } from "../tasks/TaskRow";
 import { useTasks } from "../tasks/Tasks";
 import { GoalRing } from "../writing/GoalRing";
@@ -30,10 +33,13 @@ function greeting(h: number) {
 export function HomePanel({ ctx }: { ctx: ShellCtx }) {
   const nav = useNav();
   const modes = useModes();
+  const { pick, dialog } = useOpenFile(ctx);
   return (
     <>
       <div className="px-2.5 pb-1">
         <SpaceSwitcher space={ctx.space} role={ctx.role} onSwitch={ctx.switchSpace} />
+        {(!modes || modeOn(modes, "reading") || modeOn(modes, "documents")) && <Row icon="folder-open" label="Open a file…" onClick={() => void pick()} />}
+        {dialog}
       </div>
       <nav className="flex-1 overflow-y-auto px-2.5 pb-3">
         <PanelHeading>Jump to</PanelHeading>
@@ -41,6 +47,8 @@ export function HomePanel({ ctx }: { ctx: ShellCtx }) {
         {modes?.tasks !== false && <Row icon="calendar-range" label="Upcoming" onClick={() => nav.go({ section: "tasks", list: "upcoming" })} />}
         {modes?.notes !== false && <Row icon="notebook-pen" label="Notes" onClick={() => nav.go(nav.last.notes ?? { section: "notes", pageId: ctx.space.pages[0] ?? null })} />}
         {modes?.writing && <Row icon="feather" label="Writing projects" onClick={() => nav.go({ section: "writing" })} />}
+        {modes && modeOn(modes, "reading") && <Row icon="library" label="Reading" onClick={() => nav.go(nav.last.reading ?? { section: "reading" })} />}
+        {modes && modeOn(modes, "documents") && <Row icon="file-text" label="Documents" onClick={() => nav.go(nav.last.documents ?? { section: "documents" })} />}
         <Row icon="calendar-days" label="Calendar" onClick={() => nav.go({ section: "calendar" })} />
       </nav>
     </>
@@ -67,7 +75,12 @@ export function Home({ ctx }: { ctx: ShellCtx }) {
           {modes.tasks && <TodayTasks />}
           <TodayEvents />
           {modes.writing && <WritingCard />}
-          <ContinueReading ctx={ctx} />
+          {(modeOn(modes, "reading") || modeOn(modes, "documents")) && (
+            <Card icon="folder-open" title="Open a file">
+              <OpenFilePanel space={ctx.space} onOpen={(id) => ctx.openPage(id)} editable={ctx.role !== "viewer"} />
+            </Card>
+          )}
+          <ContinueReading />
           {modes.notes && <RecentPages ctx={ctx} />}
         </div>
       </div>
@@ -190,12 +203,13 @@ function WritingCard() {
 }
 
 /** Documents read lately, to pick up where they were left. Only there once something was read. */
-function ContinueReading({ ctx }: { ctx: ShellCtx }) {
+function ContinueReading() {
+  const nav = useNav();
   const list = useReadingList();
   if (!list?.length) return null;
   return (
-    <Card icon="book-open" title="Continue reading" wide>
-      <ReadingList limit={4} onOpen={(id) => ctx.openPage(id)} />
+    <Card icon="book-open" title="Continue reading" action={<CardLink label="Library" onClick={() => nav.go({ section: "reading" })} />}>
+      <ReadingList limit={3} />
     </Card>
   );
 }
@@ -204,7 +218,7 @@ function RecentPages({ ctx }: { ctx: ShellCtx }) {
   const { theme } = useAmbient();
   const pages = useLive(async () => {
     const flat: Block[] = [];
-    const walk = (nodes: PageNode[]) => nodes.forEach((n) => (n.page.format.project || n.page.format.document || n.page.format.group ? walk(n.page.format.group ? n.children : []) : (flat.push(n.page), walk(n.children))));
+    const walk = (nodes: PageNode[]) => nodes.forEach((n) => (n.page.format.project || n.page.format.document || n.page.format.library || n.page.format.group ? walk(n.page.format.group ? n.children : []) : (flat.push(n.page), walk(n.children))));
     walk(await pageTree(ctx.space));
     return flat.sort((a, b) => b.last_edited_time - a.last_edited_time).slice(0, 6);
   }, [ctx.space]);

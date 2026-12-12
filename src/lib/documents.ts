@@ -10,6 +10,18 @@ import { lumen } from "../db/client";
 import { fullBlocks } from "./openFile";
 
 export const isDocument = (format: Record<string, unknown>) => !!format.document;
+/** A file opened to read: it lives in the Reading section's library, not in Notes. */
+export const isLibrary = (format: Record<string, unknown>) => !!format.library;
+
+/** The workspace's reading library (files opened to read), last opened first. */
+export async function listLibrary(space: Space): Promise<Block[]> {
+  const books: Block[] = [];
+  for (const id of space.pages) {
+    const b = await lumen.getBlock(id);
+    if (b?.alive && b.format.library) books.push(b);
+  }
+  return books.sort((a, b) => b.created_time - a.created_time);
+}
 
 /** The workspace's documents, last edited first. */
 export async function listDocuments(space: Space): Promise<Block[]> {

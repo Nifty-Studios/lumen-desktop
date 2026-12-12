@@ -1,30 +1,26 @@
-// Opening and converting files: a Word (.docx) or PDF file opens as a page; one-step
-// conversions turn a PDF into a Word file and a Word file into a PDF.
-
+// Opening and converting files, on Home: a PDF, Word or ePub file opens to read (Reading) or to
+// edit (Documents) after the questions in OpenDocument; one-step conversions turn a PDF into a
+// Word file and a Word file into a PDF (each also kept as a document to change).
 import { useState } from "react";
 import type { Space } from "@lumen/shared/schema/client";
+import { DEFAULT_LAYOUT } from "@lumen/shared/compile";
 import { lumen } from "../db/client";
 import { exportPage } from "../lib/pageExport";
 import { pickFile } from "../lib/files";
-import { fullBlocks, openDocx, OPEN_ACCEPT } from "../lib/openFile";
+import { fullBlocks, openDocx } from "../lib/openFile";
 import { openPdfDoc } from "../lib/pdf";
 import { pdfToBlocks } from "../lib/pdfConvert";
-import { openReader } from "../lib/reader";
-import { OpenDocument } from "./reader/OpenDocument";
+import { useOpenFile } from "./reader/useOpenFile";
 import { Icon } from "./Icon";
-import { MenuItem, Popover, useToast } from "./ui";
-import { DEFAULT_LAYOUT } from "@lumen/shared/compile";
+import { useToast } from "./ui";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: string) => void }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+/** The two one-step conversions; `busy` says what's running. */
+export function useConverters(space: Space, onOpen: (id: string) => void) {
   const [busy, setBusy] = useState<string>();
-  const [picked, setPicked] = useState<{ name: string; bytes: Uint8Array }>();
   const toast = useToast();
-
   const run = async (label: string, task: () => Promise<void>) => {
-    setAnchor(null);
     setBusy(label);
     try {
       await task();
@@ -34,17 +30,7 @@ export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: 
       setBusy(undefined);
     }
   };
-
-  // The file is picked here; how it looks and whether it's read or edited is asked next.
-  const open = () =>
-    run("Opening…", async () => {
-      const file = await pickFile(OPEN_ACCEPT);
-      if (!file) return;
-      if (/\.doc$/i.test(file.name)) throw new Error("Old .doc files can't be opened. Save it as .docx in Word first.");
-      setPicked(file);
-    });
-
-  // PDF → Word: the text becomes an editable page, saved as .docx (the page stays in Notes).
+  // PDF → Word: the text becomes a document, saved as .docx.
   const pdfToWord = () =>
     run("Converting…", async () => {
       const file = await pickFile(".pdf,application/pdf");
@@ -60,6 +46,7 @@ export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: 
           changes: [
             { path: ["properties"], value: { title: [{ text: file.name.replace(/\.pdf$/i, "") }] } },
             { path: ["format", "layout"], value: { ...DEFAULT_LAYOUT, showTitle: false } as never },
+            { path: ["format", "document"], value: true as never },
           ],
         },
       ]);
@@ -69,51 +56,56 @@ export function OpenFilesButton({ space, onOpen }: { space: Space; onOpen: (id: 
       } finally {
         session.close();
       }
-      if (await exportPage(id, "docx")) toast("Saved as Word. It's also a page in your notes to edit.", { icon: "file-output" });
+      if (await exportPage(id, "docx")) toast("Saved as Word. It's also in Documents to change.", { icon: "file-output" });
       onOpen(id);
     });
-
-  // Word → PDF: opened as a page (so it can be checked and changed), then saved as PDF.
+  // Word → PDF: opened as a document (so it can be checked and changed), then saved as PDF.
   const wordToPdf = () =>
     run("Converting…", async () => {
       const file = await pickFile(".docx");
       if (!file) return;
       const id = await openDocx(space, null, file);
-      if (await exportPage(id, "pdf")) toast("Saved as PDF. It's also a page in your notes.", { icon: "file-output" });
+      if (await exportPage(id, "pdf")) toast("Saved as PDF. It's also in Documents to change.", { icon: "file-output" });
       onOpen(id);
     });
+  return { busy, pdfToWord, wordToPdf };
+}
 
+/** Home's "Open a file" card body. */
+export function OpenFilePanel({ space, onOpen, editable }: { space: Space; onOpen: (id: string) => void; editable: boolean }) {
+  const { pick, dialog } = useOpenFile({ space });
+  const { busy, pdfToWord, wordToPdf } = useConverters(space, onOpen);
   return (
     <>
-      {picked && (
-        <OpenDocument
-          space={space}
-          parentId={null}
-          file={picked}
-          onCancel={() => setPicked(undefined)}
-          onError={(m) => toast(m, { tone: "error" })}
-          onDone={(id, mode) => {
-            setPicked(undefined);
-            // Reading opens over everything; the page stays behind it to come back to.
-            onOpen(id);
-            if (mode === "read") openReader(id);
-          }}
-        />
-      )}
-      <button
-        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-        className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-muted transition-colors hover:bg-hover hover:text-fg"
-      >
-        <Icon name={busy ? "loader-circle" : "folder-open"} size={16} className={busy ? "animate-spin" : ""} />
-        <span className="flex-1">{busy ?? "Open Word, PDF or ePub…"}</span>
+      <button onClick={() => void pick()} className="flex w-full items-center gap-4 rounded-[18px] px-4 py-4 text-left transition-colors hover:bg-active">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-accent text-accent-fg">
+          <Icon name="folder-open" size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14.5px] font-semibold">Open a PDF, Word or ePub file</span>
+          <span className="mt-0.5 block text-[12.5px] text-muted">Read it in Reading, or edit it in Documents. Lumen asks which.</span>
+        </span>
+        <Icon name="arrow-right" size={16} className="text-muted" />
       </button>
-      {anchor && (
-        <Popover anchor={anchor} onClose={() => setAnchor(null)} width={260}>
-          <MenuItem icon="folder-open" label="Open a Word, PDF or ePub file" onClick={() => void open()} />
-          <MenuItem icon="file-output" label="Convert PDF to Word" onClick={() => void pdfToWord()} />
-          <MenuItem icon="file-output" label="Convert Word to PDF" onClick={() => void wordToPdf()} />
-        </Popover>
+      {editable && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
+          {busy ? (
+            <span className="flex items-center gap-2 px-2 py-1 text-[12.5px] text-muted">
+              <Icon name="loader-circle" size={14} className="animate-spin" /> {busy}
+            </span>
+          ) : (
+            <>
+              <button onClick={() => void pdfToWord()} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px] text-muted hover:bg-hover hover:text-fg">
+                <Icon name="file-output" size={14} /> PDF to Word
+              </button>
+              <button onClick={() => void wordToPdf()} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px] text-muted hover:bg-hover hover:text-fg">
+                <Icon name="file-output" size={14} /> Word to PDF
+              </button>
+            </>
+          )}
+        </div>
       )}
+      {dialog}
     </>
   );
 }

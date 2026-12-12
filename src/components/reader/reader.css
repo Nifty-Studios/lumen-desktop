@@ -193,8 +193,17 @@
 .reader {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 20;
   animation: lumen-fade 260ms ease both;
+  /* In the Reading section only the pages take the mouse; the panel beside them stays usable. */
+  pointer-events: none;
+}
+.reader-frame {
+  pointer-events: auto;
+}
+.reader[data-full] {
+  z-index: 60;
+  pointer-events: auto;
 }
 /* The columns that make the pages. Their width, gap and height are set inline. */
 .reader-flow {
@@ -203,17 +212,17 @@
   orphans: 2;
   widows: 2;
   font-size: var(--reader-size, 19px);
-  line-height: 1.66;
+  line-height: var(--reader-leading, 1.66);
   overflow-wrap: break-word;
 }
 .reader-lumen .reader-flow {
   color: var(--text);
-  font-family: var(--font-serif);
+  font-family: var(--reader-font, var(--font-serif));
 }
 /* On white, the same remake as the Lumen look, in dark ink. */
 .reader-paper .reader-flow {
   color: #1d1d1f;
-  font-family: var(--font-serif);
+  font-family: var(--reader-font, var(--font-serif));
 }
 /* Lumen's text reads at one size: sizes and fonts set in the original are let go. */
 .reader-flow [data-size],
@@ -227,7 +236,7 @@
 .reader-flow h1,
 .reader-flow h2,
 .reader-flow h3 {
-  font-family: var(--font-serif);
+  font-family: var(--reader-font, var(--font-serif));
   line-height: 1.22;
   letter-spacing: -0.01em;
   break-after: avoid;
@@ -371,6 +380,17 @@
 }
 .reader[data-idle] {
   cursor: none;
+}
+/* The settings button in the corner never goes: it only quiets down while reading. */
+.reader-corner {
+  transition: opacity 300ms ease;
+}
+.reader[data-idle] .reader-corner:not([data-open]) {
+  opacity: 0.5;
+}
+.reader[data-idle] .reader-corner:hover {
+  opacity: 1;
+  cursor: pointer;
 }
 .reader-side {
   opacity: 0;

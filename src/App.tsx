@@ -142,7 +142,7 @@ function AskModes({ children }: { children: ReactNode }) {
       const pages = space ? (await pageTree(space)).length : 0;
       // More than the welcome page: someone who used Lumen before 2.0.
       const returning = pages > 1;
-      setAsk({ initial: returning ? LEGACY_MODES : { tasks: false, notes: false, writing: false }, returning });
+      setAsk({ initial: returning ? LEGACY_MODES : { tasks: false, notes: false, writing: false, documents: false, reading: false }, returning });
       setChecked(true);
     })();
     return () => {

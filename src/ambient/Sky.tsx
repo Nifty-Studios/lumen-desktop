@@ -22,7 +22,7 @@ function rng(seed: number) {
 }
 
 export function Sky() {
-  const { sky, theme, settings, celebration } = useAmbient();
+  const { sky, theme, settings, celebration, scene } = useAmbient();
   const calm = settings.motion !== "full";
   const vars = {
     "--stars": sky.stars,
@@ -41,7 +41,7 @@ export function Sky() {
       <SceneBackdrop />
       {sky.fog > 0 && <Fog />}
       {/* A theme that draws its own rain and snow (in its own style, over the window) replaces these. */}
-      {sky.precip !== "none" && !sceneHasWeather(settings.scene) && <Precipitation kind={sky.precip} intensity={sky.intensity} wind={sky.wind} dark={theme.dark || sky.daylight < 0.4} motion={settings.motion} />}
+      {sky.precip !== "none" && !sceneHasWeather(scene) && <Precipitation kind={sky.precip} intensity={sky.intensity} wind={sky.wind} dark={theme.dark || sky.daylight < 0.4} motion={settings.motion} />}
       {sky.storm && settings.motion !== "still" && <Lightning sound={settings.sound} />}
       {celebration && <Celebration effect={celebration.celebration.effect} motion={settings.motion} dark={theme.dark || sky.daylight < 0.4} />}
       <div className="sky-vignette" />

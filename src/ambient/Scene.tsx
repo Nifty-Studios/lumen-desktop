@@ -41,7 +41,7 @@ import "./SceneSkin.css";
 
 /** The moment as the drawings see it, steady between real changes. */
 function useLook(): { scene: SceneId | null; look: SceneLook; key: string } {
-  const { sky, theme, settings, celebration } = useAmbient();
+  const { sky, theme, settings, celebration, scene } = useAmbient();
   const live = sceneLook(sky, theme, settings.motion !== "still", { celebration: celebration?.celebration.id ?? null, latitude: settings.location?.lat });
   const daylight = Math.round(live.daylight * 20) / 20;
   // The sky colors only matter to the backdrop and the window, so they are left out of `key`:
@@ -51,8 +51,8 @@ function useLook(): { scene: SceneId | null; look: SceneLook; key: string } {
   const skyKey = live.sky.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const look = useMemo(() => ({ ...live, daylight }), [key, skyKey]);
-  if (settings.scene) current = { scene: settings.scene, look };
-  return { scene: settings.scene, look, key };
+  if (scene) current = { scene, look };
+  return { scene, look, key };
 }
 
 const LIGHTS = "lumen.scene.lights";
@@ -104,17 +104,17 @@ const Art = memo(function Art({ svg, className, style }: { svg: string; classNam
 
 /** Tells the stylesheet which theme is on, so every surface can dress for it. */
 export function SceneRoot() {
-  const { settings } = useAmbient();
+  const { scene } = useAmbient();
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (settings.scene) root.dataset.scene = settings.scene;
+    if (scene) root.dataset.scene = scene;
     else delete root.dataset.scene;
     try {
       if (localStorage.getItem(LIGHTS) === "off") root.dataset.lights = "off";
     } catch {
       // No storage, no memory of the switch.
     }
-  }, [settings.scene]);
+  }, [scene]);
   return null;
 }
 

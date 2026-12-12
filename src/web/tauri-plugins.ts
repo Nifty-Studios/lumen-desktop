@@ -54,3 +54,6 @@ export const openUrl = async (url: string) => void window.open(url, "_blank", "n
 /** Saving goes to the browser's downloads; the "path" is just the file name. */
 export const save = async (opts?: { defaultPath?: string }) => opts?.defaultPath ?? "Lumen export";
 export const open = async () => null;
+
+// @tauri-apps/api/event: nothing in the browser sends Lumen's own events.
+export const listen = async (_event: string, _handler: (e: unknown) => void) => () => {};

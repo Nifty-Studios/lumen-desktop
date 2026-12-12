@@ -3,6 +3,7 @@ mod boot;
 mod db;
 mod device;
 mod files;
+mod opened;
 mod reminders;
 mod spell;
 
@@ -12,7 +13,11 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         // First, so a second launch hands over to the running Lumen before anything starts.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| background::show(app)))
+        // A file opened with Lumen from the system comes with it.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            background::show(app);
+            opened::receive(app, args);
+        }))
         .plugin(tauri_plugin_autostart::Builder::new().args([background::HIDDEN]).build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -29,6 +34,8 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             app.manage(db::Db::open(&dir.join("lumen.db"))?);
             app.manage(files::FilesDir(dir.join("files")));
+            app.manage(opened::Opened::default());
+            opened::receive(app.handle(), std::env::args());
             // While WebView2 starts: read what the first screen will ask for.
             app.manage(boot::Boot::start(app.handle(), &dir));
             background::setup(app)?;
@@ -48,6 +55,8 @@ pub fn run() {
             device::save_file,
             files::file_put,
             files::file_get,
+            opened::opened_take,
+            opened::opened_read,
             reminders::schedule_reminders,
             background::set_background,
             background::quit_app

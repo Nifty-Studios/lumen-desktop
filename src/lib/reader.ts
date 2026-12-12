@@ -1,29 +1,22 @@
-// Reading mode: any part of the app can ask for a document to be read full screen (the Shell
-// shows the Reader), and the Reader gets the page's words as HTML from here.
+// Reading: any part of the app can ask for a document to be read (the Shell takes it to the
+// Reading section), and the Reader gets the page's words as HTML from here.
 
-import { useEffect, useState } from "react";
 import { BlockNoteEditor, type PartialBlock } from "@blocknote/core";
 import { editorDoc } from "@lumen/shared/client";
 import { lumenSchema } from "@lumen/shared/editor/blocknote";
 import { lumen } from "../db/client";
 
-let target: string | null = null;
-const listeners = new Set<(id: string | null) => void>();
+const listeners = new Set<(id: string) => void>();
 
-/** Opens a page in reading mode (null closes it). */
-export function openReader(pageId: string | null) {
-  target = pageId;
+/** Opens a page to read, in the Reading section. */
+export function openReader(pageId: string) {
   for (const l of listeners) l(pageId);
 }
 
-/** The page being read, if any. */
-export function useReaderTarget(): string | null {
-  const [id, setId] = useState(target);
-  useEffect(() => {
-    listeners.add(setId);
-    return () => void listeners.delete(setId);
-  }, []);
-  return id;
+/** Hears every `openReader` (the Shell, which goes to the Reading section). */
+export function onOpenReader(listener: (pageId: string) => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
 }
 
 let html: BlockNoteEditor<any, any, any> | undefined;
