@@ -1,0 +1,116 @@
+/* The sidebar hinge is 14 + 60 + 12 + 272 + 12. Pull the wall back
+   with the panel rather than leaving a second, empty sidebar behind. */
+.express {
+  --hinge: 86px;
+  position: absolute;
+  inset: 0;
+  background-size: calc(var(--hinge) * 4.078) 100%;
+  background-repeat: no-repeat;
+  background-color: #251917;
+}
+:root:has(.shell > aside.glass) .express {
+  --hinge: 370px;
+}
+.express canvas {
+  position: absolute;
+  left: var(--hinge);
+  width: calc(100% - var(--hinge));
+  height: 100%;
+}
+
+:root[data-scene="express"] {
+  aside.glass {
+    backdrop-filter: none;
+    background: linear-gradient(#1c12135e, #180f0ec9 14%, #1b1513ac 83%, #140e0d5c);
+  }
+  .rail {
+    background: #191516cb;
+    backdrop-filter: blur(8px);
+  }
+  .surface {
+    background: color-mix(in srgb, var(--solid) 94%, #57341d);
+  }
+  .sheet::before {
+    background: #181419c9;
+    backdrop-filter: none;
+    mask: none;
+  }
+  .sheet[data-window] {
+    container-type: inline-size;
+  }
+  .scene-page .scene-floor,
+  .scene-page .scene-rail {
+    display: none;
+  }
+  .bg-accent {
+    background-image: linear-gradient(#fff3, transparent 70%, #50250629);
+  }
+  .lumen-callout,
+  .bn-block-content[data-content-type="codeBlock"] {
+    background-color: #3c2e26cc;
+  }
+  aside .bg-active,
+  .home-card {
+    background-image: linear-gradient(110deg, #ebad5e1a, transparent);
+  }
+  .sheet[data-window]:has(.scene-pad, .reader-lumen):not(:has(.paper))::before {
+    background: linear-gradient(90deg, #15131a91, #13131bad 9%, #15151da1 63%, #17131622 81%);
+  }
+  /* Keep the ink over the glass, never over her face. */
+  .sheet[data-window]:has(.scene-pad)::before {
+    mask: linear-gradient(#000 72%, #000a 100%);
+  }
+  .sheet[data-window] .scene-pad {
+    max-width: min(760px, 74cqw);
+    margin-left: max(0px, (72cqw - 760px) / 2);
+    padding-inline: clamp(32px, 6cqw, 64px);
+  }
+  .sheet[data-window]:has(.scene-pad, .reader-lumen) .sticky.top-0 {
+    background: #1c1717d9;
+  }
+  .express-controls {
+    /* Reverse the shell's top and bottom padding to match the sky canvas. */
+    position: absolute;
+    inset: -56px -14px -14px 0;
+    display: none;
+  }
+  .express-controls button {
+    pointer-events: auto;
+    position: absolute;
+    cursor: pointer;
+    border-radius: 50%;
+  }
+  .express-controls button:focus-visible {
+    background: #ffd58724;
+  }
+  .shell:not(:has(main + main)) .sheet:has(.scene-pad, .reader-lumen) .express-controls {
+    display: block;
+  }
+  .shell:has(main + main) .sheet[data-window]::before {
+    background: #17131acc;
+  }
+  .shell:has(main + main) .sheet[data-window] .scene-pad {
+    max-width: 760px;
+    margin: auto;
+  }
+  @container (max-width: 620px) {
+    .sheet[data-window] .scene-pad {
+      max-width: 100%;
+    }
+    .sheet[data-window] .scene-veil {
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: #1a141a99;
+    }
+    .shell .express-controls {
+      visibility: hidden;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .express-hair {
+    visibility: hidden;
+  }
+}

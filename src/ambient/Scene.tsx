@@ -36,6 +36,7 @@ import {
 import { useAmbient } from "./AmbientProvider";
 import { liftMovingParts } from "./sprites";
 import { playStory } from "./storybook";
+import { ExpressControls, ExpressPreview } from "./Express";
 import "./Scene.css";
 import "./SceneSkin.css";
 
@@ -239,7 +240,7 @@ export function SceneWeather() {
   // Only what the rain looks like redraws it, so it doesn't start over when the light shifts.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const svg = useMemo(() => (scene ? (sceneWeather(scene, look, w, h)?.svg ?? "") : ""), [scene, part, look.rain, look.snow, look.storm, look.animated, w, h]);
-  if (!scene || !svg) return null;
+  if (!scene || !svg || scene === "express") return null;
   return <Art key={scene} svg={svg} className="scene scene-weather" style={{ width: w, height: h }} />;
 }
 
@@ -335,6 +336,7 @@ export function ScenePage({ rail = true }: { rail?: boolean }) {
       {viewSvg && view && <Art key={`${scene}-view`} svg={viewSvg} className="scene scene-view" style={{ width: view.w, height: view.h, ...veilFor(look) }} />}
       <div className="scene-veil" style={veilFor(look)} />
       <div ref={ref} className="scene-page">
+        {scene === "express" && rail && <ExpressControls switchLamp={pokeAt} />}
         {floorSvg && <Art key={`${scene}-floor`} svg={floorSvg} className="scene scene-floor" style={{ height: SCENE_FLOOR_HEIGHT }} />}
         {showRail && <Art key={`${scene}-rail`} svg={railSvg} className="scene scene-rail" style={{ width: railWidth }} />}
       </div>
@@ -385,5 +387,6 @@ export function ScenePreview({ scene }: { scene: SceneId }) {
   const { look, key } = useLook();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const svg = useMemo(() => sceneCorner(scene, { ...look, animated: false }).svg, [scene, key]);
+  if (scene === "express") return <ExpressPreview />;
   return <Art svg={svg} className="scene scene-preview" />;
 }

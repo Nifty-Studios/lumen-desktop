@@ -9,6 +9,7 @@ import { Precipitation } from "./Precipitation";
 import { Celebration } from "./Celebration";
 import { SceneBackdrop } from "./Scene";
 import { ambientSound } from "../lib/sound";
+import { Express } from "./Express";
 import "./Sky.css";
 
 function rng(seed: number) {
@@ -32,6 +33,7 @@ export function Sky() {
 
   return (
     <div className="sky" style={vars} aria-hidden>
+      {scene === "express" ? <Express /> : <>
       <div className="sky-gradient" />
       {/* By day the stars are invisible; not drawing them keeps 50 twinkles from running. */}
       {sky.stars > 0.02 && <Stars shooting={settings.motion === "full" && sky.stars > 0.5} />}
@@ -42,6 +44,7 @@ export function Sky() {
       {sky.fog > 0 && <Fog />}
       {/* A theme that draws its own rain and snow (in its own style, over the window) replaces these. */}
       {sky.precip !== "none" && !sceneHasWeather(scene) && <Precipitation kind={sky.precip} intensity={sky.intensity} wind={sky.wind} dark={theme.dark || sky.daylight < 0.4} motion={settings.motion} />}
+      </>}
       {sky.storm && settings.motion !== "still" && <Lightning sound={settings.sound} />}
       {celebration && <Celebration effect={celebration.celebration.effect} motion={settings.motion} dark={theme.dark || sky.daylight < 0.4} />}
       <div className="sky-vignette" />
