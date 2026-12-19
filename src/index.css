@@ -191,6 +191,10 @@
   font-size: 16px;
   line-height: 1.7;
 }
+/* Let long links shrink with their block, including quotes and toggle titles. */
+.bn-editor .bn-inline-content {
+  overflow-wrap: anywhere;
+}
 .bn-editor,
 .bn-editor:focus,
 .ProseMirror,
