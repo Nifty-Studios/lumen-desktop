@@ -17,7 +17,7 @@ export function Express() {
     look: sceneLook(sky, theme, settings.motion === "full", { celebration: celebration?.celebration.id ?? null }),
     motion: settings.motion,
     paused: isTyping,
-    cadence: () => (settings.typingMotion === "pause" ? 66 : 42),
+    cadence: () => (1000 / (settings.typingMotion === "pause" ? 15 : 30)),
   };
   useEffect(() => {
     const ride = board(ref.current!, cabin, portrait, options);
