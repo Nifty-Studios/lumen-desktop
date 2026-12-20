@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { board, frame, hair, type ExpressOptions } from "@lumen/shared/express";
+import { board, frame, hair, type ExpressOptions, type ExpressRenderer } from "@lumen/shared/express";
 import cabin from "@lumen/shared/express/cabin.png";
 import portrait from "@lumen/shared/express/reader.png";
 import { sceneLook } from "@lumen/shared/scenes";
@@ -8,22 +8,71 @@ import { isTyping } from "./quiet";
 import "./Express.css";
 
 const touch = "lumen:express-hair";
+const preview3d = new URLSearchParams(location.search).has("express3d");
 
 export function Express() {
   const { sky, theme, settings, celebration } = useAmbient();
   const ref = useRef<HTMLCanvasElement>(null);
+  const viewport = useRef<HTMLCanvasElement>(null);
   const stage = useRef<ReturnType<typeof board> | null>(null);
   const options: ExpressOptions = {
     look: sceneLook(sky, theme, settings.motion === "full", { celebration: celebration?.celebration.id ?? null }),
     motion: settings.motion,
     paused: isTyping,
-    cadence: () => (1000 / (settings.typingMotion === "pause" ? 15 : 30)),
+    cadence: () => 1000 / (settings.typingMotion === "pause" ? 15 : 30),
   };
   useEffect(() => {
-    const ride = board(ref.current!, cabin, portrait, options);
-    stage.current = ride;
+    const target = viewport.current;
+    let closed = false;
+    let scene: Awaited<ReturnType<typeof import("./express3d/render").createScene>> | undefined;
+    let current = options;
+    const fallback = () => {
+      if (target) target.hidden = true;
+      scene?.dispose();
+      scene = undefined;
+    };
+    const render: ExpressRenderer = (t, pose, look, lit) => {
+      if (!scene || !target) return false;
+      try {
+        scene.draw(t, pose, look, lit);
+        target.hidden = false;
+        return true;
+      } catch {
+        fallback();
+        return false;
+      }
+    };
+    const ride = board(ref.current!, cabin, portrait, options, target ? render : undefined);
+    const lost = () => {
+      fallback();
+      if (!closed) ride.update(current);
+    };
+    if (target) {
+      target.addEventListener("webglcontextlost", lost);
+      void import("./express3d/render")
+        .then(async ({ createScene }) => {
+          if (closed) return;
+          const ready = await createScene(target);
+          if (closed) return ready.dispose();
+          scene = ready;
+          ride.update(current);
+        })
+        .catch(() => {
+          if (!closed) fallback();
+        });
+    }
+    stage.current = {
+      ...ride,
+      update(next) {
+        current = next;
+        ride.update(next);
+      },
+    };
     window.addEventListener(touch, ride.touch);
     return () => {
+      closed = true;
+      target?.removeEventListener("webglcontextlost", lost);
+      fallback();
       window.removeEventListener(touch, ride.touch);
       ride.leave();
       stage.current = null;
@@ -35,6 +84,7 @@ export function Express() {
   return (
     <div className="express" style={{ backgroundImage: `url(${cabin})` }}>
       <canvas ref={ref} />
+      {preview3d && <canvas ref={viewport} hidden width={frame.width} height={frame.height} />}
     </div>
   );
 }
